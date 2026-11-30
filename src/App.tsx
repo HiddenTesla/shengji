@@ -2446,6 +2446,7 @@ function App() {
         open={playLogOpen}
         mode={playLogMode}
         record={logRef.current}
+        banker={banker}
         serialize={serializeLog}
         onExport={exportLog}
         onClose={() => setPlayLogOpen(false)}
