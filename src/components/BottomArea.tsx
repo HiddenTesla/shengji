@@ -1,0 +1,163 @@
+// ============================================================
+// 底部南家区域：手牌 + 埋底/出牌/报主控制栏（从 App.tsx 拆出）
+// ============================================================
+
+import { type ReactNode } from "react";
+import { groupCardsForDisplay } from "../core/card.ts";
+import { type PlayState } from "../core/play.ts";
+import {
+  type Card,
+  type PlayerMode,
+  type PlayerPosition,
+  type Rank,
+  type Suit,
+  PlayerPosition as Pos,
+  POSITION_NAME_ZH,
+} from "../core/types.ts";
+import BottomCards from "./BottomCards.tsx";
+import PlayerHand from "./PlayerHand.tsx";
+import PlayerModeButton from "./PlayerModeButton.tsx";
+
+interface BottomAreaProps {
+  isBurying: boolean;
+  isDealing: boolean;
+  isBidding: boolean;
+  banker: PlayerPosition | null;
+  bankerIsAuto: boolean;
+  autoPaused: boolean;
+  selectedCount: number;
+  selectedBuriedPoints: number;
+  onConfirmBury: () => void;
+  onClearSelection: () => void;
+  onHintBury: () => void;
+
+  reservePlayBarRow: boolean;
+  playState: PlayState | null;
+  playBar: ReactNode;
+
+  showBar: boolean;
+  southManual: boolean;
+  southBidBar: ReactNode;
+  requiredBottomCount: number;
+
+  hand: Card[];
+  trumpSuit: Suit | null;
+  levelRank: Rank;
+  canSelectHand: boolean;
+  selectedIndices?: Set<number>;
+  onToggleCard?: (index: number) => void;
+  buryingManualBanker: boolean;
+  bottomOriginIds?: Set<string>;
+
+  southMode: PlayerMode;
+  onToggleMode: () => void;
+}
+
+export default function BottomArea({
+  isBurying,
+  isDealing,
+  isBidding,
+  banker,
+  bankerIsAuto,
+  autoPaused,
+  selectedCount,
+  selectedBuriedPoints,
+  onConfirmBury,
+  onClearSelection,
+  onHintBury,
+  reservePlayBarRow,
+  playState,
+  playBar,
+  showBar,
+  southManual,
+  southBidBar,
+  requiredBottomCount,
+  hand,
+  trumpSuit,
+  levelRank,
+  canSelectHand,
+  selectedIndices,
+  onToggleCard,
+  buryingManualBanker,
+  bottomOriginIds,
+  southMode,
+  onToggleMode,
+}: BottomAreaProps) {
+  return (
+    <div className="bottom-area">
+      <div className="bottom-header">
+        <div className="bottom-header__left">
+          <span className="bottom-title">
+            {isBurying && banker === Pos.South
+              ? `庄家（${POSITION_NAME_ZH[banker]}家）埋底`
+              : "南家（你）"}
+          </span>
+          <PlayerModeButton
+            position={Pos.South}
+            mode={southMode}
+            onToggle={onToggleMode}
+          />
+        </div>
+        <span className="bottom-count">
+          {hand.length} 张
+        </span>
+      </div>
+
+      {/* 埋底控制栏 */}
+      {isBurying && banker && (
+        <div className="center-row center-row--spaced">
+          <BottomCards
+            banker={banker}
+            auto={bankerIsAuto}
+            paused={autoPaused}
+            selectedCount={selectedCount}
+            requiredCount={requiredBottomCount}
+            buriedPoints={selectedBuriedPoints}
+            onConfirm={onConfirmBury}
+            onClear={onClearSelection}
+            onHint={onHintBury}
+          />
+        </div>
+      )}
+
+      {/* 出牌控制栏（南家）：始终占位（牌桌高度不随轮次变化） */}
+      {reservePlayBarRow && playState && (
+        <div className="center-row center-row--spaced center-row--playbar">
+          {playBar}
+        </div>
+      )}
+
+      {/* 南家报主栏（发牌/叫主阶段） */}
+      <div className="center-row">
+        {!isBurying && showBar && southBidBar}
+        {/* 南家非手动时不显示报主栏：给出原因（否则容易以为「报主框消失了」） */}
+        {!isBurying && !showBar && !southManual && (isDealing || isBidding) && (
+          <div className="bid-placeholder">
+            南家当前为托管，AI 将自动参与亮主
+          </div>
+        )}
+      </div>
+
+      <div className="hand-row" data-player-hand={Pos.South}>
+        {isBurying && bankerIsAuto ? (
+          <div className="auto-bury">
+            {autoPaused
+              ? "⏸ 托管已暂停（点「继续托管」或把庄家切为手动）"
+              : `🤖 ${banker ? `${POSITION_NAME_ZH[banker]}家` : ""}托管埋底中…`}
+          </div>
+        ) : (
+          <PlayerHand
+            groups={groupCardsForDisplay(hand, trumpSuit, levelRank)}
+            trumpSuit={trumpSuit}
+            levelRank={levelRank}
+            selectedIndices={canSelectHand ? selectedIndices : undefined}
+            onToggleCard={canSelectHand ? onToggleCard : undefined}
+            sourceCardIds={buryingManualBanker && banker === Pos.South
+              ? bottomOriginIds
+              : undefined}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
