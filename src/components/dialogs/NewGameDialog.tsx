@@ -1,0 +1,234 @@
+// ============================================================
+// 「新的一局」确认框：起始等级 / 规则 / 种子 / 庄家（从 App.tsx 拆出）
+// ============================================================
+
+import { type Seed } from "../../core/deck.ts";
+import { LEVEL_RANKS } from "../../core/rank.ts";
+import {
+  ALL_POSITIONS,
+  POSITION_NAME_ZH,
+  PlayerPosition,
+  RANK_NAME,
+  Rank,
+  type RuleOptions,
+} from "../../core/types.ts";
+import ConfirmDialog from "../ConfirmDialog.tsx";
+
+export type SeedMode = "random" | "current" | "custom";
+export type BankerMode = "bid" | PlayerPosition;
+
+interface NewGameDialogProps {
+  open: boolean;
+  dealSeed: Seed | null;
+  startLevel: Rank;
+  rules: RuleOptions;
+  seedMode: SeedMode;
+  seedInput: string;
+  bankerMode: BankerMode;
+  /** 指定种子的格式是否合法（其他模式恒为 true，由 App 计算） */
+  seedValid: boolean;
+  onStartLevelChange: (level: Rank) => void;
+  onRulesChange: (rules: RuleOptions) => void;
+  onSeedModeChange: (mode: SeedMode) => void;
+  onSeedInputChange: (text: string) => void;
+  onBankerModeChange: (mode: BankerMode) => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+/** 输入框只保留 0-9 / a-f / :，最多 39 字符（与 App 内联时一致） */
+function normalizeSeedInput(text: string): string {
+  return text.toLowerCase().replace(/[^0-9a-f:]/g, "").slice(0, 39);
+}
+
+export default function NewGameDialog({
+  open,
+  dealSeed,
+  startLevel,
+  rules,
+  seedMode,
+  seedInput,
+  bankerMode,
+  seedValid,
+  onStartLevelChange,
+  onRulesChange,
+  onSeedModeChange,
+  onSeedInputChange,
+  onBankerModeChange,
+  onConfirm,
+  onCancel,
+}: NewGameDialogProps) {
+  return (
+    <ConfirmDialog
+      open={open}
+      title="开始新的一局？"
+      description={`当前这局的进度将全部清空：手牌、分数、等级都会重置，\n双方从打 ${RANK_NAME[startLevel]} 重新开始。`}
+      width={460}
+      confirmLabel="开始新的一局"
+      cancelLabel="取消"
+      danger={true}
+      confirmDisabled={!seedValid}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    >
+      <div className="rules-dialog__caption">
+        规则选项
+      </div>
+      <div className="rules-dialog__list rules-dialog__list--options">
+        <label className="option-row">
+          初始等级
+          <select
+            className="option-select"
+            value={startLevel}
+            onChange={event => onStartLevelChange(Number(event.target.value) as Rank)}
+          >
+            {LEVEL_RANKS.map(rank => (
+              <option key={rank} value={rank} className="option-item">
+                {RANK_NAME[rank]}
+              </option>
+            ))}
+          </select>
+          <span className="option-hint">默认 2</span>
+        </label>
+
+        <label className="option-row">
+          <input
+            type="checkbox"
+            className="option-checkbox"
+            checked={rules.allowSelfOverride}
+            onChange={event => onRulesChange({
+              ...rules,
+              allowSelfOverride: event.target.checked,
+            })}
+          />
+          允许反自己亮的主
+        </label>
+      </div>
+
+      <div className="rules-dialog__caption rules-dialog__caption--spaced">
+        洗牌种子
+      </div>
+      <div className="rules-dialog__list rules-dialog__list--options">
+        <label className="option-radio">
+          <input
+            type="radio"
+            name="new-game-seed-mode"
+            className="option-radio__control"
+            checked={seedMode === "random"}
+            onChange={() => onSeedModeChange("random")}
+          />
+          <span className="option-radio__text">
+            随机种子
+          </span>
+        </label>
+
+        <label className={dealSeed === null
+          ? "option-radio option-radio--disabled"
+          : "option-radio"}
+        >
+          <input
+            type="radio"
+            name="new-game-seed-mode"
+            className="option-radio__control"
+            checked={seedMode === "current"}
+            disabled={dealSeed === null}
+            onChange={() => onSeedModeChange("current")}
+          />
+          <span className="option-radio__text">
+            使用当前种子
+            <span className="option-radio__value">
+              {dealSeed === null ? "（导入局面，无种子）" : dealSeed}
+            </span>
+          </span>
+        </label>
+
+        <label className="option-radio">
+          <input
+            type="radio"
+            name="new-game-seed-mode"
+            className="option-radio__control"
+            checked={seedMode === "custom"}
+            onChange={() => onSeedModeChange("custom")}
+          />
+          <span className="option-radio__text">
+            指定种子
+          </span>
+        </label>
+
+        <input
+          type="text"
+          inputMode="text"
+          maxLength={39}
+          spellCheck={false}
+          className="option-input"
+          value={seedInput}
+          placeholder="9f86:d0e4:6a2e:7b12:4c1f:88aa:0b3d:5e71"
+          disabled={seedMode !== "custom"}
+          onChange={event => onSeedInputChange(normalizeSeedInput(event.target.value))}
+        />
+
+        <div className="option-format">
+          128 位 · IPv6 式 8 组十六进制（每组 1~4 位，可用 :: 压缩）
+        </div>
+
+        <div className={seedMode === "custom" && !seedValid
+          ? "option-hint option-hint--bad option-hint--indent"
+          : "option-hint option-hint--indent"}
+        >
+          {seedMode === "custom" && !seedValid
+            ? "种子格式不正确：需 128 位（8 组十六进制，或 0 ~ 2^128-1 的十进制整数）"
+            : "同一种子每次发到的牌完全相同；「指定种子」可复现某一局。"}
+        </div>
+      </div>
+
+      <div className="rules-dialog__caption rules-dialog__caption--spaced">
+        庄家
+      </div>
+      <div className="rules-dialog__list rules-dialog__list--options">
+        <label className="option-radio">
+          <input
+            type="radio"
+            name="new-game-banker"
+            className="option-radio__control"
+            checked={bankerMode === "bid"}
+            onChange={() => onBankerModeChange("bid")}
+          />
+          <span className="option-radio__text">
+            抢庄（庄家由亮主者决定）
+          </span>
+        </label>
+
+        <label className="option-radio">
+          <input
+            type="radio"
+            name="new-game-banker"
+            className="option-radio__control"
+            checked={bankerMode !== "bid"}
+            onChange={() => onBankerModeChange(PlayerPosition.East)}
+          />
+          <span className="option-radio__text">
+            指定庄家
+          </span>
+        </label>
+
+        <label className="option-row option-row--indent">
+          <select
+            className="option-select"
+            value={bankerMode === "bid" ? PlayerPosition.East : bankerMode}
+            disabled={bankerMode === "bid"}
+            onChange={event => onBankerModeChange(event.target.value as PlayerPosition)}
+          >
+            {ALL_POSITIONS.map(position => (
+              <option key={position} value={position} className="option-item">
+                {POSITION_NAME_ZH[position]}家
+              </option>
+            ))}
+          </select>
+          <span className="option-hint">
+            {bankerMode === "bid" ? "默认：亮主者坐庄" : "叫主只定主花色，不改庄家"}
+          </span>
+        </label>
+      </div>
+    </ConfirmDialog>
+  );
+}

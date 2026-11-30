@@ -2,53 +2,43 @@
 // 根组件 — 游戏主面板
 // ============================================================
 
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef } from "react";
 import {
   type Card,
-  type PlayedCards,
   type RuleOptions,
   Rank,
   PlayerPosition,
-  POSITION_NAME_ZH,
   PlayerMode,
   GamePhase,
   Suit,
   ALL_POSITIONS,
-  SUIT_SYMBOL,
   RANK_NAME,
-  Team,
-  TEAM_NAME_ZH,
   DEFAULT_RULE_OPTIONS,
   partnerOf,
   teamOf,
-} from './core/types.ts';
-import { groupCardsForDisplay } from './core/card.ts';
-import { cssVars } from './utils/cssVars.ts';
-import { enqueueSelection } from './utils/selection.ts';
-import { createDecks, shuffleCards, dealCards, randomSeed, parseSeed, type Seed } from './core/deck.ts';
+} from "./core/types.ts";
+import { groupCardsForDisplay } from "./core/card.ts";
+import { enqueueSelection } from "./utils/selection.ts";
+import { createDecks, shuffleCards, dealCards, randomSeed, parseSeed, type Seed } from "./core/deck.ts";
 import {
   type Declaration,
   type BidState,
-  BidStrength,
   aiChooseDeclare,
   canOverride,
   createBidState,
   decisiveBottomIndex,
   determineTrumpFromBottom,
-} from './core/bidding.ts';
-import { aiChooseBury, countPoints } from './core/bury.ts';
+} from "./core/bidding.ts";
+import { aiChooseBury, countPoints } from "./core/bury.ts";
 import {
   type LapBoard,
   type LevelBoard,
-  LEVEL_RANKS,
-  formatLap,
   initialLapBoard,
   initialLevelBoard,
   settleLevel,
-} from './core/rank.ts';
+} from "./core/rank.ts";
 import {
   type PlayState,
-  type TrickState,
   applyPlay,
   canBeatCurrentPlay,
   collectTrick,
@@ -56,16 +46,13 @@ import {
   currentTrickLeader,
   isLeading,
   validatePlay,
-} from './core/play.ts';
-import { type HandShape, mandatoryFollowCards } from './core/hand.ts';
-import { aiChoosePlay } from './core/ai.ts';
-import { useUiScale } from './hooks/useUiScale.ts';
-import { SPEED_MULTIPLIERS } from './utils/speed.ts';
+} from "./core/play.ts";
+import { aiChoosePlay } from "./core/ai.ts";
+import { useUiScale } from "./hooks/useUiScale.ts";
+import { SPEED_MULTIPLIERS } from "./utils/speed.ts";
 import {
-  VOID_DOOR_COLOR,
   inferVoids,
-  voidDoorLabel,
-} from './core/voids.ts';
+} from "./core/voids.ts";
 import {
   type RoundRecord,
   appendPlay,
@@ -77,178 +64,37 @@ import {
   serializePlayLog,
   truncateRecord,
   toJsonc,
-} from './core/playlog.ts';
-import { type ParsedGameState, buildStateSnapshot } from './core/state.ts';
-import PlayerHand from './components/PlayerHand.tsx';
-import OpponentHand from './components/OpponentHand.tsx';
-import PlayerModeButton from './components/PlayerModeButton.tsx';
-import MenuBar from './components/MenuBar.tsx';
-import ConfirmDialog from './components/ConfirmDialog.tsx';
-import BiddingBar from './components/BiddingBar.tsx';
-import BottomCards from './components/BottomCards.tsx';
-import BottomReveal from './components/BottomReveal.tsx';
-import TrickArea from './components/TrickArea.tsx';
-import PlayBar from './components/PlayBar.tsx';
-import RoundSettlement from './components/RoundSettlement.tsx';
-import InitialHandsDialog from './components/InitialHandsDialog.tsx';
-import PlayLogDialog from './components/PlayLogDialog.tsx';
-import CardTrackerDialog from './components/CardTrackerDialog.tsx';
-import CardComponent from './components/CardComponent.tsx';
-import StateExportDialog from './components/StateExportDialog.tsx';
-import StateImportDialog from './components/StateImportDialog.tsx';
-
-type Hands = Record<PlayerPosition, Card[]>
-
-/** 发牌前的空手牌（记牌器用） */
-const EMPTY_HANDS: Hands = { E: [], S: [], W: [], N: [] };
-const CARD_ANIMATION_SPEED = 3;
-const CARD_ANIMATION_DURATION = Math.round(
-  700 * SPEED_MULTIPLIERS[CARD_ANIMATION_SPEED - 1],
-);
-
-/** 记牌器：本局已经出的每一手牌（已收的墩 + 当前墩已出的牌） */
-function playedPlaysOf(state: PlayState | null): PlayedCards[] {
-  if (!state) return [];
-  const plays: PlayedCards[] = [];
-  for (const trick of state.tricks) plays.push(...trick.plays);
-  plays.push(...state.trick.plays);
-  return plays;
-}
-
-/**
- * 跟牌「必出牌」→ 在 `groupCardsForDisplay(...).flatMap(g => g.cards)` 中的下标。
- * UI 的选中态就是这套下标（南家 / 北家 / 东家 / 西家共用同一顺序）。
- */
-function forcedFollowIndicesOf(
-  hand: Card[],
-  trick: TrickState,
-  trumpSuit: Suit | null,
-  levelRank: Rank,
-): Set<number> {
-  const result = new Set<number>();
-  if (trick.complete || trick.leadDoor === null || trick.leadCount <= 0) {
-    return result;
-  }
-
-  const lead: HandShape = {
-    type: trick.leadType,
-    door: trick.leadDoor,
-    count: trick.leadCount,
-    pairs: trick.leadPairs,
-    tractor: trick.leadTractor,
-    maxTractor: trick.leadMaxTractor,
-    tractorRuns: trick.leadTractorRuns,
-  };
-  const forced = mandatoryFollowCards(hand, lead, trumpSuit, levelRank);
-  if (forced.length === 0) return result;
-
-  const ids = new Set(forced.map(c => c.id));
-  const flat = groupCardsForDisplay(hand, trumpSuit, levelRank)
-    .flatMap(g => g.cards);
-  flat.forEach((card, index) => {
-    if (ids.has(card.id)) result.add(index);
-  });
-  return result;
-}
-
-/** 撤销快照：记录一次动作前的完整状态（玩家与托管动作均记录） */
-interface UndoSnapshot {
-  /** 该快照对应的动作（用于按钮提示） */
-  kind: 'bury' | 'play';
-  /** 是否由玩家（手动）做出；false = 托管 AI 动作 */
-  manual: boolean;
-  hands: Hands;
-  playState: PlayState | null;
-  phase: GamePhase;
-  /** 埋底后的底牌 */
-  buriedCards: Card[];
-  /** bottomRef 的值（原始底牌 / 已埋底牌） */
-  bottom: Card[];
-  /** 日志：快照时的墩数（撤销时截断） */
-  logTricks: number;
-  /** 日志：快照时最后一墩的出牌数 */
-  logLastPlays: number;
-}
-
-/** 发牌结束后的叫主窗口时长（秒） */
-const BID_WINDOW_SECONDS = 8;
-/** 倒计时期间首次报主时，至少保留的叫主时间 */
-const FIRST_BID_MIN_REMAINING_SECONDS = 5;
-
-/** 底牌张数（= 庄家埋底张数） */
-const BOTTOM_COUNT = 8;
-/** 报主泡泡的停留时长（毫秒，与 _base.scss 的 declareBubble 动画时长一致） */
-const DECLARE_TOAST_MS = 1800;
-
-/** 深色背景上的主花色文字颜色（黑桃用白色，否则看不清） */
-const TRUMP_TEXT_COLORS: Record<Suit, string> = {
-  [Suit.Spade]: '#ffffff',
-  [Suit.Heart]: '#ff6b6b',
-  [Suit.Club]: '#7bd88f',
-  [Suit.Diamond]: '#ffb74d',
-  [Suit.Joker]: '#d0a0ff',
-};
-
-/**
- * 闲家得分颜色：分数越高越危险（0 = 绿，接近 80 = 橙黄，80 = 橙红，越大越红）。
- * 分段线性插值，保证数值连续变化时颜色也平滑过渡。
- */
-const DEFENDING_SCORE_STOPS: { at: number; rgb: [number, number, number] }[] = [
-  { at: 0, rgb: [126, 231, 135] },    // 绿
-  { at: 40, rgb: [205, 220, 57] },    // 黄绿
-  { at: 65, rgb: [255, 202, 40] },    // 橙黄（接近 80）
-  { at: 80, rgb: [255, 112, 67] },    // 橙红（上台线）
-  { at: 120, rgb: [244, 81, 30] },    // 红
-  { at: 160, rgb: [211, 47, 47] },    // 深红
-  { at: 200, rgb: [139, 0, 0] },      // 暗红
-];
-
-function defendingScoreColor(points: number): string {
-  const first = DEFENDING_SCORE_STOPS[0];
-  const last = DEFENDING_SCORE_STOPS[DEFENDING_SCORE_STOPS.length - 1];
-  if (points <= first.at) return `rgb(${first.rgb.join(', ')})`;
-  if (points >= last.at) return `rgb(${last.rgb.join(', ')})`;
-  for (let i = 1; i < DEFENDING_SCORE_STOPS.length; i++) {
-    const hi = DEFENDING_SCORE_STOPS[i];
-    const lo = DEFENDING_SCORE_STOPS[i - 1];
-    if (points <= hi.at) {
-      const t = (points - lo.at) / (hi.at - lo.at);
-      const rgb = lo.rgb.map((v, k) => Math.round(v + (hi.rgb[k] - v) * t));
-      return `rgb(${rgb.join(', ')})`;
-    }
-  }
-  return `rgb(${last.rgb.join(', ')})`;
-}
-
-/** 亮主显示的「花色」：无主时注明是用大王还是小王报的 */
-function trumpOfDeclaration(decl: Declaration): string {
-  if (decl.suit !== null) return SUIT_SYMBOL[decl.suit];
-  return decl.strength === BidStrength.BigJokerPair
-    ? '无主（大王）'
-    : '无主（小王）';
-}
-
-/** 翻底定主的「花色」：翻到王时同样注明大小王 */
-function trumpOfBottomFlip(suit: Suit | null, decisiveCard: Card | null): string {
-  if (suit !== null) return SUIT_SYMBOL[suit];
-  if (decisiveCard && decisiveCard.suit === Suit.Joker) {
-    return decisiveCard.rank === Rank.BigJoker ? '无主（大王）' : '无主（小王）';
-  }
-  return '无主';
-}
-
-/** 报主泡泡（桌面中央短暂显示）：谁、亮主/反主、什么主、几张 */
-interface DeclareToast {
-  /** 自增序号：同一个泡泡内容重复出现时也能重播动画 */
-  seq: number;
-  player: PlayerPosition;
-  /** 亮主 = 首次报主；反主 = 盖过已有声明 */
-  action: '亮主' | '反主';
-  suit: Suit | null;
-  strength: BidStrength;
-  /** 报主用了几张牌（1 张 / 一对 / 对王） */
-  count: number;
-}
+} from "./core/playlog.ts";
+import { type ParsedGameState, buildStateSnapshot } from "./core/state.ts";
+import OpponentHand from "./components/OpponentHand.tsx";
+import MenuBar from "./components/MenuBar.tsx";
+import ConfirmDialog from "./components/ConfirmDialog.tsx";
+import BiddingBar from "./components/BiddingBar.tsx";
+import PlayBar from "./components/PlayBar.tsx";
+import InitialHandsDialog from "./components/InitialHandsDialog.tsx";
+import PlayLogDialog from "./components/PlayLogDialog.tsx";
+import CardTrackerDialog from "./components/CardTrackerDialog.tsx";
+import StateExportDialog from "./components/StateExportDialog.tsx";
+import StateImportDialog from "./components/StateImportDialog.tsx";
+import LevelPanel from "./components/LevelPanel.tsx";
+import StatusPanel from "./components/StatusPanel.tsx";
+import NorthStage from "./components/NorthStage.tsx";
+import BottomArea from "./components/BottomArea.tsx";
+import TableCenter from "./components/TableCenter.tsx";
+import NewGameDialog from "./components/dialogs/NewGameDialog.tsx";
+import RedealDialog from "./components/dialogs/RedealDialog.tsx";
+import SeedDialog from "./components/dialogs/SeedDialog.tsx";
+import RulesDialog from "./components/dialogs/RulesDialog.tsx";
+import { type DeclareToast, type Hands, type UndoSnapshot } from "./app/types.ts";
+import {
+  BID_WINDOW_SECONDS,
+  BOTTOM_COUNT,
+  DECLARE_TOAST_MS,
+  EMPTY_HANDS,
+  FIRST_BID_MIN_REMAINING_SECONDS,
+} from "./app/constants.ts";
+import { forcedFollowIndicesOf, playedPlaysOf } from "./app/cards.ts";
+import { animatePlayedCards, animateTrickToWinner } from "./app/cardAnimation.ts";
 
 function App() {
   // ---- 窗口较矮时整体缩放（保证一屏内尽量看到全部内容） ----
@@ -323,9 +169,9 @@ function App() {
   /** 「重新发牌」确认框 */
   const [confirmRedeal, setConfirmRedeal] = useState(false);
   /** 重新发牌：随机种子 / 使用当前种子 / 指定种子 */
-  const [redealMode, setRedealMode] = useState<'random' | 'current' | 'custom'>('current');
+  const [redealMode, setRedealMode] = useState<"random" | "current" | "custom">("current");
   /** 重新发牌：「指定种子」的输入（字符串，便于编辑与校验） */
-  const [redealSeedInput, setRedealSeedInput] = useState('');
+  const [redealSeedInput, setRedealSeedInput] = useState("");
   /** 「自定义规则」信息框（只读，说明「新的一局」里的可选规则） */
   const [showRules, setShowRules] = useState(false);
   /** 记牌器（已出牌 / 剩余牌） */
@@ -343,11 +189,11 @@ function App() {
   /** 「新的一局」对话框中待确认的起始级牌 */
   const [draftStartLevel, setDraftStartLevel] = useState<Rank>(Rank.Two);
   /** 「新的一局」对话框中待确认的洗牌种子来源 */
-  const [draftSeedMode, setDraftSeedMode] = useState<'random' | 'current' | 'custom'>('random');
+  const [draftSeedMode, setDraftSeedMode] = useState<"random" | "current" | "custom">("random");
   /** 「新的一局」对话框中「指定种子」的输入 */
-  const [draftSeedInput, setDraftSeedInput] = useState('');
+  const [draftSeedInput, setDraftSeedInput] = useState("");
   /** 「新的一局」的庄家：'bid' = 抢庄（由亮主者决定），否则为指定庄家 */
-  const [draftBankerMode, setDraftBankerMode] = useState<'bid' | PlayerPosition>('bid');
+  const [draftBankerMode, setDraftBankerMode] = useState<"bid" | PlayerPosition>("bid");
 
   /** 两队各自的级牌（标准双升：本局打庄家队的级牌） */
   const [levels, setLevels] = useState<LevelBoard>(() => initialLevelBoard());
@@ -366,169 +212,6 @@ function App() {
   const gameDelay = (baseMs: number) =>
     Math.round(baseMs * SPEED_MULTIPLIERS[gameSpeed - 1]);
 
-  function releaseAnimatingCards(cardIds: string[]) {
-    setAnimatingCardIds(prev => {
-      const next = new Set(prev);
-      cardIds.forEach(id => next.delete(id));
-      return next;
-    });
-  }
-
-  function runCardFlight(
-    cardSvg: SVGElement,
-    start: { left: number; top: number; width: number; height: number },
-    end: { left: number; top: number; width: number; height: number },
-    collect: boolean,
-  ): Promise<void> {
-    const clone = cardSvg.cloneNode(true) as SVGElement;
-    clone.classList.remove('card--selected');
-    Object.assign(clone.style, {
-      position: 'fixed',
-      left: `${start.left}px`,
-      top: `${start.top}px`,
-      width: `${start.width}px`,
-      height: `${start.height}px`,
-      margin: '0',
-      zIndex: '10000',
-      pointerEvents: 'none',
-      transformOrigin: 'top left',
-      filter: 'none',
-      transition: 'none',
-      willChange: 'transform, opacity',
-    });
-    document.body.appendChild(clone);
-    const dx = end.left - start.left;
-    const dy = end.top - start.top;
-    const scaleX = end.width / start.width;
-    const scaleY = end.height / start.height;
-    const animation = clone.animate([
-      { transform: 'translate(0, 0) scale(1, 1)', opacity: 1 },
-      {
-        transform: `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`,
-        opacity: collect ? 0 : 1,
-      },
-    ], {
-      duration: CARD_ANIMATION_DURATION,
-      easing: 'cubic-bezier(0.2, 0.75, 0.25, 1)',
-      fill: 'forwards',
-    });
-
-    return new Promise(resolve => {
-      const cleanup = () => {
-        clone.remove();
-        resolve();
-      };
-      animation.addEventListener('finish', cleanup, { once: true });
-      animation.addEventListener('cancel', cleanup, { once: true });
-    });
-  }
-
-  function animatePlayedCards(player: PlayerPosition, cards: Card[]) {
-    const cardIds = cards.map(card => card.id);
-    const handRoot = document.querySelector<HTMLElement>(
-      `[data-player-hand="${player}"]`,
-    );
-    const sources = cards.map(card => {
-      const source = handRoot
-        ? Array.from(handRoot.querySelectorAll<SVGElement>('[data-card-id]'))
-          .find(element => element.dataset.cardId === card.id) ?? null
-        : null;
-      const sourceRect = source?.getBoundingClientRect();
-      const handRect = handRoot?.getBoundingClientRect();
-      const width = sourceRect?.width ?? 71;
-      const height = sourceRect?.height ?? 96;
-      return {
-        id: card.id,
-        source: source?.cloneNode(true) as SVGElement | null,
-        start: sourceRect
-          ? {
-              left: sourceRect.left,
-              top: sourceRect.top,
-              width: sourceRect.width,
-              height: sourceRect.height,
-            }
-          : {
-              left: (handRect?.left ?? 0) + ((handRect?.width ?? width) - width) / 2,
-              top: (handRect?.top ?? 0) + ((handRect?.height ?? height) - height) / 2,
-              width,
-              height,
-            },
-      };
-    });
-    setAnimatingCardIds(prev => new Set([...prev, ...cardIds]));
-
-    requestAnimationFrame(() => {
-      const flights = sources.flatMap(source => {
-        const target = Array.from(
-          document.querySelectorAll<HTMLElement>('.trick-area [data-play-card-id]'),
-        ).find(element => element.dataset.playCardId === source.id);
-        const targetSvg = target?.querySelector<SVGElement>('[data-card-id]');
-        if (!targetSvg) return [];
-        const targetRect = targetSvg.getBoundingClientRect();
-        const svg = source.source ?? targetSvg;
-        return [runCardFlight(
-          svg,
-          source.start,
-          {
-            left: targetRect.left,
-            top: targetRect.top,
-            width: targetRect.width,
-            height: targetRect.height,
-          },
-          false,
-        )];
-      });
-      void Promise.all(flights).then(() => releaseAnimatingCards(cardIds));
-    });
-  }
-
-  function animateTrickToWinner(cards: Card[], winner: PlayerPosition): Promise<void> {
-    const cardIds = cards.map(card => card.id);
-    const trickArea = document.querySelector<HTMLElement>('.trick-area');
-    const handRoot = document.querySelector<HTMLElement>(
-      `[data-player-hand="${winner}"]`,
-    );
-    const destination = handRoot?.getBoundingClientRect()
-      ?? trickArea?.getBoundingClientRect();
-    if (!destination) return Promise.resolve();
-
-    const sources = cards.flatMap(card => {
-      const element = Array.from(
-        document.querySelectorAll<HTMLElement>('.trick-area [data-play-card-id]'),
-      ).find(candidate => candidate.dataset.playCardId === card.id);
-      const svg = element?.querySelector<SVGElement>('[data-card-id]');
-      if (!svg) return [];
-      const rect = svg.getBoundingClientRect();
-      return [{
-        svg: svg.cloneNode(true) as SVGElement,
-        rect: {
-          left: rect.left,
-          top: rect.top,
-          width: rect.width,
-          height: rect.height,
-        },
-      }];
-    });
-    if (sources.length === 0) return Promise.resolve();
-    setAnimatingCardIds(prev => new Set([...prev, ...cardIds]));
-    const flights = sources.map(({ svg, rect }, index) => {
-      const width = Math.max(8, rect.width * 0.18);
-      const height = Math.max(11, rect.height * 0.18);
-      const spread = (index - (sources.length - 1) / 2) * 2;
-      return runCardFlight(
-        svg,
-        rect,
-        {
-          left: destination.left + destination.width / 2 - width / 2 + spread,
-          top: destination.top + destination.height / 2 - height / 2 + spread,
-          width,
-          height,
-        },
-        true,
-      );
-    });
-    return Promise.all(flights).then(() => releaseAnimatingCards(cardIds));
-  }
   // 用 ref 持有最新 bidState，避免闭包陷阱
   const bidStateRef = useRef(bidState);
   bidStateRef.current = bidState;
@@ -559,10 +242,10 @@ function App() {
   /** 运行时 card.id → 稳定 ID（如 S5#0） */
   const cardIdMapRef = useRef<Map<string, string>>(new Map());
   /** 本局日志的 gameId（导出用） */
-  const gameIdRef = useRef('');
+  const gameIdRef = useRef("");
   /** 出牌记录弹窗 */
   const [playLogOpen, setPlayLogOpen] = useState(false);
-  const [playLogMode, setPlayLogMode] = useState<'plays' | 'full'>('plays');
+  const [playLogMode, setPlayLogMode] = useState<"plays" | "full">("plays");
   /** 结算里的「四家初始手牌」弹窗 */
   const [initialHandsOpen, setInitialHandsOpen] = useState(false);
   const [stateExportOpen, setStateExportOpen] = useState(false);
@@ -573,7 +256,7 @@ function App() {
 
   /** 记录一次动作前的状态（玩家 / 托管的埋底、出牌都记录） */
   function pushSnapshot(
-    kind: 'bury' | 'play',
+    kind: "bury" | "play",
     manual: boolean,
     snapHands: Hands,
     snapPlayState: PlayState | null,
@@ -652,7 +335,7 @@ function App() {
       level: levelOverride ?? levels[teamOf(initialBanker ?? PlayerPosition.South)],
       playerModes: { ...playerModes },
       deal: {
-        mode: keepDeal ? 'sameDeal' : 'shuffle',
+        mode: keepDeal ? "sameDeal" : "shuffle",
         seed: seedRef.current ?? undefined,
         hands: {
           E: encodeCards(cardIdMapRef.current, nextHands.E),
@@ -721,22 +404,22 @@ function App() {
 
   /** 「新的一局 · 指定种子」的解析结果（其他模式不需要校验） */
   const draftNewGameSeed = parseSeed(draftSeedInput);
-  const draftNewGameSeedValid = draftSeedMode !== 'custom' || draftNewGameSeed !== null;
+  const draftNewGameSeedValid = draftSeedMode !== "custom" || draftNewGameSeed !== null;
 
   /** 打开「重新发牌」：默认「使用当前种子」（导入局面没有种子时改为「指定种子」） */
   function openRedealDialog() {
-    setRedealMode(dealSeed === null ? 'custom' : 'current');
-    setRedealSeedInput(dealSeed === null ? '' : String(dealSeed));
+    setRedealMode(dealSeed === null ? "custom" : "current");
+    setRedealSeedInput(dealSeed === null ? "" : String(dealSeed));
     setConfirmRedeal(true);
   }
 
   function confirmRedealRound() {
     setConfirmRedeal(false);
-    if (redealMode === 'random') {
+    if (redealMode === "random") {
       redealRound(randomSeed());
       return;
     }
-    const useCurrent = redealMode === 'current' && seedRef.current !== null;
+    const useCurrent = redealMode === "current" && seedRef.current !== null;
     redealRound(useCurrent ? null : redealCustomSeed);
   }
 
@@ -745,14 +428,14 @@ function App() {
     setConfirmNewGame(false);
     setRules(draftRules);
     setStartLevel(draftStartLevel);
-    const seed = draftSeedMode === 'custom'
+    const seed = draftSeedMode === "custom"
       ? draftNewGameSeed ?? undefined
-      : draftSeedMode === 'current'
+      : draftSeedMode === "current"
         ? seedRef.current ?? undefined
         : undefined;
     startNewGame(draftStartLevel, {
       seed,
-      banker: draftBankerMode === 'bid' ? null : draftBankerMode,
+      banker: draftBankerMode === "bid" ? null : draftBankerMode,
     });
   }
 
@@ -870,7 +553,7 @@ function App() {
         declaredBy: decl.player,
         strength: decl.strength as 1 | 2 | 3 | 4,
         cards: encodeCards(cardIdMapRef.current, bidCards),
-        decidedBy: 'bid',
+        decidedBy: "bid",
         atDealt: revealed * 4,
       };
     }
@@ -887,7 +570,7 @@ function App() {
     setDeclareToast({
       seq: declareToastSeqRef.current,
       player: decl.player,
-      action: prev.current ? '反主' : '亮主',
+      action: prev.current ? "反主" : "亮主",
       suit: decl.suit,
       strength: decl.strength,
       count: decl.cardIds.length,
@@ -967,7 +650,7 @@ function App() {
     const buried = flat.filter((_, i) => selectedIndices.has(i));
     if (buried.length !== BOTTOM_COUNT) return;
     // 压入撤销点（埋底前的状态：庄家 33 张、底牌未变）
-    pushSnapshot('bury', true, hands, playState, phase);
+    pushSnapshot("bury", true, hands, playState, phase);
     applyBury(banker, buried);
   }
 
@@ -1013,7 +696,7 @@ function App() {
           cards: trumpCard
             ? encodeCards(cardIdMapRef.current, [trumpCard])
             : [],
-          decidedBy: 'bottomFlip',
+          decidedBy: "bottomFlip",
           atDealt: 100,
         };
       }
@@ -1105,7 +788,7 @@ function App() {
         0,
         { partnerHand: hs[partnerOf(banker)] },
       );
-      pushSnapshot('bury', false, hs, playStateRef.current, GamePhase.Burying);
+      pushSnapshot("bury", false, hs, playStateRef.current, GamePhase.Burying);
       applyBury(banker, buried);
     }, gameDelay(900));
     return () => clearTimeout(t);
@@ -1187,13 +870,13 @@ function App() {
       // 自检：托管出牌必须合法（规则回归的早期预警）
       const chk = validatePlay(cur, hs[cur.turn], cards, trumpSuitRef.current, levelRank);
       if (!chk.ok) {
-        console.warn('[AI] 非法出牌：', chk.reason, cards);
+        console.warn("[AI] 非法出牌：", chk.reason, cards);
       }
-      pushSnapshot('play', false, hs, cur, GamePhase.Playing);
+      pushSnapshot("play", false, hs, cur, GamePhase.Playing);
       const res = applyPlay(hs, cur, cur.turn, cards, trumpSuitRef.current, levelRank);
       recordAppliedPlay(cur, res.state);
       const appliedPlay = res.state.trick.plays[res.state.trick.plays.length - 1];
-      if (appliedPlay) animatePlayedCards(cur.turn, appliedPlay.cards);
+      if (appliedPlay) animatePlayedCards(cur.turn, appliedPlay.cards, setAnimatingCardIds);
       setHands(res.hands);
       setPlayState(res.state);
     }, gameDelay(800));
@@ -1237,7 +920,7 @@ function App() {
       const winner = cur.trick.winner;
       if (winner) {
         const cards = cur.trick.plays.flatMap(play => play.cards);
-        void animateTrickToWinner(cards, winner).then(collectCurrentTrick);
+        void animateTrickToWinner(cards, winner, setAnimatingCardIds).then(collectCurrentTrick);
       }
       else {
         collectCurrentTrick();
@@ -1269,11 +952,11 @@ function App() {
     const v = validatePlay(playState, hands[playState.turn], cards, trumpSuit, levelRank);
     if (!v.ok) return;
     // 压入撤销点（玩家出牌前的状态）
-    pushSnapshot('play', true, hands, playState, phase);
+    pushSnapshot("play", true, hands, playState, phase);
     const res = applyPlay(hands, playState, playState.turn, cards, trumpSuit, levelRank);
     recordAppliedPlay(playState, res.state);
     const appliedPlay = res.state.trick.plays[res.state.trick.plays.length - 1];
-    if (appliedPlay) animatePlayedCards(playState.turn, appliedPlay.cards);
+    if (appliedPlay) animatePlayedCards(playState.turn, appliedPlay.cards, setAnimatingCardIds);
     if (playerModes[playState.turn] === PlayerMode.Manual) {
       setVisibility(prev => prev[playState.turn]
         ? prev
@@ -1362,9 +1045,9 @@ function App() {
 
   const undoTarget = resolveUndo();
   /** 将被撤回的最后一个动作（出牌 / 埋底），只用于按钮提示 */
-  const undoKind = history[history.length - 1]?.kind === 'bury' ? '埋底' : '出牌';
+  const undoKind = history[history.length - 1]?.kind === "bury" ? "埋底" : "出牌";
   const undoTitle = !undoTarget
-    ? '暂无可撤销的操作'
+    ? "暂无可撤销的操作"
     : undoTarget.pauseAuto
       ? `撤销${undoKind} ${undoTarget.steps} 步：本局还没有你的操作，退到上一手 / 出牌开始（托管将暂停）`
       : `撤销${undoKind} ${undoTarget.steps} 步，回到上一次非托管玩家的操作之前`;
@@ -1400,10 +1083,10 @@ function App() {
     if (!started) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
-      event.returnValue = '';
+      event.returnValue = "";
     };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [started]);
 
   // ---- 「查看种子」：复制种子到剪贴板（非安全上下文回退 execCommand） ----
@@ -1419,14 +1102,14 @@ function App() {
       // 权限被拒 / 非安全上下文：走下面的回退
     }
     if (!done) {
-      const area = document.createElement('textarea');
+      const area = document.createElement("textarea");
       area.value = text;
-      area.style.position = 'fixed';
-      area.style.opacity = '0';
+      area.style.position = "fixed";
+      area.style.opacity = "0";
       document.body.appendChild(area);
       area.select();
       try {
-        document.execCommand('copy');
+        document.execCommand("copy");
       }
       finally {
         area.remove();
@@ -1444,14 +1127,14 @@ function App() {
       onNewGame={() => {
         setDraftRules(rules);
         setDraftStartLevel(startLevel);
-        setDraftSeedMode('random');
-        setDraftSeedInput(dealSeed ?? '');
-        setDraftBankerMode('bid');
+        setDraftSeedMode("random");
+        setDraftSeedInput(dealSeed ?? "");
+        setDraftBankerMode("bid");
         setConfirmNewGame(true);
       }}
       onRedeal={openRedealDialog}
       onViewRules={() => setShowRules(true)}
-      onViewPlayLog={() => openPlayLog('plays')}
+      onViewPlayLog={() => openPlayLog("plays")}
       onExportState={() => setStateExportOpen(true)}
       onImportState={() => setStateImportOpen(true)}
       onViewTracker={() => setShowTracker(true)}
@@ -1538,19 +1221,19 @@ function App() {
     });
   }
 
-  function serializeLog(format: 'json' | 'jsonc'): string {
+  function serializeLog(format: "json" | "jsonc"): string {
     return serializePlayLog(currentPlayLog(), format);
   }
 
-  function exportLog(format: 'json' | 'jsonc') {
+  function exportLog(format: "json" | "jsonc") {
     const blob = new Blob([serializeLog(format)], {
-      type: 'application/json;charset=utf-8',
+      type: "application/json;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
+    const link = document.createElement("a");
     link.href = url;
-    link.download = `${gameIdRef.current || 'shengji'}.${
-      format === 'jsonc' ? 'jsonc' : 'json'
+    link.download = `${gameIdRef.current || "shengji"}.${
+      format === "jsonc" ? "jsonc" : "json"
     }`;
     document.body.appendChild(link);
     link.click();
@@ -1558,12 +1241,12 @@ function App() {
     URL.revokeObjectURL(url);
   }
 
-  function openPlayLog(mode: 'plays' | 'full') {
+  function openPlayLog(mode: "plays" | "full") {
     setPlayLogMode(mode);
     setPlayLogOpen(true);
   }
 
-  function serializeState(format: 'json' | 'jsonc'): string {
+  function serializeState(format: "json" | "jsonc"): string {
     const dealtHands = phase === GamePhase.Dealing
       ? fullHandsRef.current
       : hands ?? fullHandsRef.current;
@@ -1594,7 +1277,7 @@ function App() {
         : null,
       cardIdMap: cardIdMapRef.current,
     });
-    return format === 'jsonc'
+    return format === "jsonc"
       ? toJsonc(state)
       : `${JSON.stringify(state, null, 2)}\n`;
   }
@@ -1618,7 +1301,7 @@ function App() {
       level: levelRankForRound,
       playerModes: { ...playerModes },
       deal: {
-        mode: 'shuffle',
+        mode: "shuffle",
         hands: {
           E: encodeCards(state.cardIdMap, state.hands.E),
           N: encodeCards(state.cardIdMap, state.hands.N),
@@ -1672,15 +1355,15 @@ function App() {
     setConfirmStateImport(false);
   }
 
-  function exportState(format: 'json' | 'jsonc') {
+  function exportState(format: "json" | "jsonc") {
     const blob = new Blob([serializeState(format)], {
-      type: 'application/json;charset=utf-8',
+      type: "application/json;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
+    const link = document.createElement("a");
     link.href = url;
-    link.download = `${gameIdRef.current || 'shengji'}-state.${
-      format === 'jsonc' ? 'jsonc' : 'json'
+    link.download = `${gameIdRef.current || "shengji"}-state.${
+      format === "jsonc" ? "jsonc" : "json"
     }`;
     document.body.appendChild(link);
     link.click();
@@ -1799,11 +1482,6 @@ function App() {
   /** 是否有可撤销的玩家操作 */
   const canUndo = undoTarget !== null;
 
-  // 本局主牌颜色：无主用紫色（与牌面一致），其余按花色
-  const trumpTextColor = trumpSuit === null
-    ? TRUMP_TEXT_COLORS[Suit.Joker]
-    : TRUMP_TEXT_COLORS[trumpSuit];
-
   function renderPlayBar(compact = false) {
     if (!turnIsManual || !playingTurn || !playState) return null;
     return (
@@ -1841,7 +1519,7 @@ function App() {
     if (!rightClickConfirm) return;
     event.preventDefault();
     const target = event.target;
-    if (target instanceof Element && target.closest('.dialog-overlay, .log-overlay')) {
+    if (target instanceof Element && target.closest(".dialog-overlay, .log-overlay")) {
       return;
     }
     if (turnIsManual && playState && !playState.trick.complete) {
@@ -1867,252 +1545,51 @@ function App() {
       {started && (
         <>
       {/* ---- 左上角：双方等级（打几 / 级牌） ---- */}
-      <div className="level-panel">
-        <div className="level-panel__col">
-          <div className="level-panel__caption">
-            等级
-          </div>
-          {[Team.NS, Team.EW].map(team => {
-            const isCurrent = banker !== null && teamOf(banker) === team;
-            return (
-              <div
-                key={team}
-                className={isCurrent
-                  ? 'level-panel__row level-panel__row--current'
-                  : 'level-panel__row'}
-              >
-                <span className="level-panel__team">
-                  {TEAM_NAME_ZH[team]}
-                </span>
-                <span className={isCurrent
-                  ? 'level-panel__level level-panel__level--current'
-                  : 'level-panel__level'}
-                >
-                  打 {RANK_NAME[levels[team]]}
-                </span>
-                <span
-                  title={`第 ${laps[team]} 周目`}
-                  className="level-panel__badge"
-                >
-                  {formatLap(laps[team])}周目
-                </span>
-                {isCurrent && (
-                  <span className="level-panel__badge level-panel__badge--current">
-                    本局
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        <div className="level-panel__row level-panel__row--section">
-          <span className="level-panel__label">
-            亮主
-          </span>
-          {bidState.current
-            ? (
-              <>
-                <b className="level-panel__trump-player">
-                  {POSITION_NAME_ZH[bidState.current.player]}家
-                </b>
-                <b
-                  className={bidState.current.suit === null
-                    ? 'level-panel__trump-suit level-panel__trump-suit--text'
-                    : 'level-panel__trump-suit'}
-                  style={cssVars({ '--trump-color': trumpTextColor })}
-                >
-                  {trumpOfDeclaration(bidState.current)}
-                </b>
-                <span className="level-panel__trump-count">
-                  {bidState.current.cardIds.length} 张
-                </span>
-              </>
-            )
-            : bottomTrump
-              ? (
-                <>
-                  <b
-                    className={trumpSuit === null
-                      ? 'level-panel__trump-suit level-panel__trump-suit--text'
-                      : 'level-panel__trump-suit'}
-                    style={cssVars({ '--trump-color': trumpTextColor })}
-                  >
-                    {trumpOfBottomFlip(trumpSuit, flipTrumpCard)}
-                  </b>
-                  <span
-                    onClick={() => setShowFlipLog(v => !v)}
-                    title="点击查看翻底记录"
-                    className="level-panel__badge level-panel__badge--flip"
-                  >
-                    翻底
-                  </span>
-                </>
-              )
-              : (
-                <b className="level-panel__undecided">
-                  未定
-                </b>
-              )}
-        </div>
-
-        {/* 已被反主 / 被补强覆盖的报主记录：整局保留（直到下一局重新发牌） */}
-        {shownEarlierDeclarations.length > 0 && (
-          <div className="level-panel__row level-panel__row--previous">
-            <span className="level-panel__label">
-              先前
-            </span>
-            <span className="level-panel__bid-history">
-              {hiddenEarlierDeclarationCount > 0 && (
-                <span className="level-panel__bid-sep">…</span>
-              )}
-              {shownEarlierDeclarations.map((decl, index) => (
-                <span
-                  key={`${decl.player}-${index}`}
-                  className="level-panel__bid-entry"
-                >
-                  {index > 0 && (
-                    <span className="level-panel__bid-sep">·</span>
-                  )}
-                  <span className="level-panel__bid-player">
-                    {POSITION_NAME_ZH[decl.player]}家
-                  </span>
-                  <b
-                    className={decl.suit === null
-                      ? 'level-panel__bid-suit level-panel__bid-suit--text'
-                      : 'level-panel__bid-suit'}
-                    style={cssVars({
-                      '--trump-color': TRUMP_TEXT_COLORS[decl.suit ?? Suit.Joker],
-                    })}
-                  >
-                    {trumpOfDeclaration(decl)}
-                  </b>
-                  <span className="level-panel__bid-count">
-                    {decl.cardIds.length} 张
-                  </span>
-                </span>
-              ))}
-            </span>
-          </div>
-        )}
-
-        {/* 庄家 */}
-        <div className="level-panel__row">
-          <span className="level-panel__label">
-            庄家
-          </span>
-          <b className={banker
-            ? 'level-panel__banker level-panel__banker--set'
-            : 'level-panel__banker'}
-          >
-            {banker ? `${POSITION_NAME_ZH[banker]}家` : '—'}
-          </b>
-        </div>
-        </div>
-
-      </div>
+      <LevelPanel
+        levels={levels}
+        laps={laps}
+        banker={banker}
+        bidState={bidState}
+        bottomTrump={bottomTrump}
+        trumpSuit={trumpSuit}
+        flipTrumpCard={flipTrumpCard}
+        shownEarlierDeclarations={shownEarlierDeclarations}
+        hiddenEarlierDeclarationCount={hiddenEarlierDeclarationCount}
+        onToggleFlipLog={() => setShowFlipLog(v => !v)}
+      />
 
       {/* ---- 右上角：比分 / 断门（放在北家手牌右侧的空白处，避免压住手牌） ---- */}
-      {playState && (
-        <div className="level-panel level-panel--right">
-          <div className="level-panel__col level-panel__col--stats">
-            {/* 得分 / 逃分（出牌阶段起显示） */}
-            <div className="level-panel__scores">
-              {/* 庄家逃分（次要）/ 闲家得分（重点：字号大、颜色随分值渐变） */}
-              <div className="level-panel__score-line">
-                <span className="level-panel__score-label">庄家逃分</span>
-                <b className="level-panel__score-value">
-                  {playState.bankerPoints}
-                </b>
-              </div>
-              <div className="level-panel__score-line">
-                <span className="level-panel__score-label">闲家得分</span>
-                <b
-                  className="level-panel__score-value level-panel__score-value--defending"
-                  style={cssVars({
-                    '--score-color': defendingScoreColor(playState.defendingPoints),
-                  })}
-                >
-                  {playState.defendingPoints}
-                </b>
-                <span className="level-panel__score-max">/80</span>
-              </div>
-            </div>
-
-            {/* 断门：按出牌推断（算牌），任一家断门即列出 */}
-            {voids && (
-              <div className="level-panel__row level-panel__row--section">
-                <span className="level-panel__label">断门</span>
-                <div className="level-panel__voids">
-                  {ALL_POSITIONS.filter(pos => voids[pos].length > 0).map(pos => (
-                    <div key={pos} className="level-panel__void-row">
-                      <span className="level-panel__void-seat">
-                        {POSITION_NAME_ZH[pos]}家
-                      </span>
-                      {voids[pos].map(door => (
-                        <span
-                          key={door}
-                          className="level-panel__void-door"
-                          style={cssVars({ '--void-color': VOID_DOOR_COLOR[door] })}
-                        >
-                          {voidDoorLabel(door)}
-                        </span>
-                      ))}
-                    </div>
-                  ))}
-                  {ALL_POSITIONS.every(pos => voids[pos].length === 0) && (
-                    <span className="level-panel__void-none">暂无</span>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <StatusPanel playState={playState} voids={voids} />
 
       {/* ---- 顶部：北家 ---- */}
-      <div className="stage">
-        <div className="stage__line">
-        <OpponentHand
-          position={PlayerPosition.North}
-          cards={shownHands.N}
-          levelRank={levelRank}
-          trumpSuit={trumpSuit}
-          faceUp={visibility.N}
-          showToggle={true}
-          onToggleVisibility={() => toggleVisibility(PlayerPosition.North)}
-          playerMode={playerModes[PlayerPosition.North]}
-          onToggleMode={() => toggleMode(PlayerPosition.North)}
-          sourceCardIds={buryingManualBanker && banker === PlayerPosition.North
-            ? bottomOriginIds
-            : undefined}
-          selectedIndices={canSelectPosition(PlayerPosition.North)
-            ? effectiveSelectedIndices
-            : undefined}
-          onToggleCard={canSelectPosition(PlayerPosition.North)
-            ? toggleCard
-            : undefined}
-        />
-        </div>
-        {/* 北家报主栏：放在手牌下方（浮层，不占布局，与手牌张数无关） */}
-        {northBidBar && (
-          <div className="stage__under">
-            {northBidBar}
-          </div>
-        )}
-        {/* 北家出牌栏：放在北家手牌下方（手牌翻开后很宽，没法并排） */}
-        {northPlayBar && (
-          <div className="stage__under">
-            {northPlayBar}
-          </div>
-        )}
-      </div>
+      <NorthStage
+        cards={shownHands.N}
+        levelRank={levelRank}
+        trumpSuit={trumpSuit}
+        faceUp={visibility.N}
+        playerMode={playerModes[PlayerPosition.North]}
+        sourceCardIds={buryingManualBanker && banker === PlayerPosition.North
+          ? bottomOriginIds
+          : undefined}
+        selectedIndices={canSelectPosition(PlayerPosition.North)
+          ? effectiveSelectedIndices
+          : undefined}
+        onToggleVisibility={() => toggleVisibility(PlayerPosition.North)}
+        onToggleMode={() => toggleMode(PlayerPosition.North)}
+        onToggleCard={canSelectPosition(PlayerPosition.North)
+          ? toggleCard
+          : undefined}
+        bidBar={northBidBar}
+        playBar={northPlayBar}
+      />
 
       {/* ---- 中部：西家 + 牌桌 + 东家 ---- */}
       <div className="table">
         {/* 西家 */}
         <div className="table__west">
           <div className={northBidBar && visibility.W
-            ? 'side-line side-line--below-bid'
-            : 'side-line'}
+            ? "side-line side-line--below-bid"
+            : "side-line"}
           >
           {/* 报主栏放在最外侧（牌桌左沿）：位置不随手牌宽窄变化 */}
           {westBidBar}
@@ -2145,183 +1622,50 @@ function App() {
         </div>
 
         {/* 牌桌中心 */}
-        <div className="table__center">
-          {/* 报主泡泡：有人亮主 / 反主时在桌面中央弹一下（不占布局、不打断发牌） */}
-          {declareToast && (
-            <div key={declareToast.seq} className="declare-bubble">
-              <span className="declare-bubble__who">
-                {POSITION_NAME_ZH[declareToast.player]}家
-              </span>
-              <span className="declare-bubble__action">
-                {declareToast.action}
-              </span>
-              <b
-                className={declareToast.suit === null
-                  ? 'declare-bubble__trump declare-bubble__trump--text'
-                  : 'declare-bubble__trump'}
-                style={cssVars({
-                  '--trump-color': TRUMP_TEXT_COLORS[declareToast.suit ?? Suit.Joker],
-                })}
-              >
-                {declareToast.suit === null
-                  ? (declareToast.strength === BidStrength.BigJokerPair
-                    ? '无主·大王'
-                    : '无主·小王')
-                  : SUIT_SYMBOL[declareToast.suit]}
-              </b>
-              <span className="declare-bubble__count">
-                {declareToast.count} 张
-              </span>
-            </div>
-          )}
-
-          {/* 游戏标题（出牌阶段让位给出牌区；北家报主栏浮在手牌下方时会盖住标题，直接不渲染） */}
-          {!isPlaying && !isRoundEnd && !northBidBar && (
-            <>
-              <div className="game-title">
-                升级
-              </div>
-              <div className="game-subtitle">
-                拖拉机 · 80分
-              </div>
-            </>
-          )}
-
-          {/* 阶段提示：无边框（牌桌上方不再有框框）
-              出牌阶段的「托管已暂停」用浮层显示：不占布局，避免把下方按钮顶走 */}
-          {(isDealing || isBidding || isBurying || autoPaused) && (
-            <div className={isPlaying ? 'phase-hint phase-hint--floating' : 'phase-hint'}>
-              {isDealing && (
-                <div>
-                  发牌中… 可抢亮
-                  {bidState.current && (
-                    <span className="phase-hint__inline">
-                      · 当前主牌：{trumpOfDeclaration(bidState.current)}
-                      （{POSITION_NAME_ZH[bidState.current.player]}）
-                    </span>
-                  )}
-                </div>
-              )}
-              {isBidding && (
-                <div>
-                  {flipping
-                    ? '翻底牌定主…'
-                    : (
-                      <>
-                        叫主倒计时 <b className="phase-hint__gold">{bidSeconds}</b> 秒
-                        {bidState.current
-                          ? (
-                            <span className="phase-hint__detail">
-                              （当前 {POSITION_NAME_ZH[bidState.current.player]}家：
-                              {trumpOfDeclaration(bidState.current)}
-                              {' '}{bidState.current.suit === null
-                                ? ''
-                                : bidState.current.strength === BidStrength.Pair
-                                  ? '反主'
-                                  : '亮主'}）
-                            </span>
-                          )
-                          : (
-                            <span className="phase-hint__muted">暂无人亮主</span>
-                          )}
-                      </>
-                    )}
-                </div>
-              )}
-              {isBurying && (
-                <div className="phase-hint__gold">
-                  {bankerIsAuto
-                    ? autoPaused
-                      ? '庄家托管（已暂停，点「继续托管」恢复）'
-                      : '庄家托管，自动埋底中…'
-                    : `请选 ${BOTTOM_COUNT} 张埋入底牌（已选 ${selectedIndices.size} 张）`}
-                </div>
-              )}
-              {autoPaused && (
-                <div className="phase-hint__gold">
-                  ⏸ 已撤销 · 托管已暂停
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* 出牌区（本墩四家出牌） */}
-          {isPlaying && playState && (
-            <TrickArea
-              state={playState}
-              trumpSuit={trumpSuit}
-              levelRank={levelRank}
-              animatingCardIds={animatingCardIds}
-            />
-          )}
-
-          {/* 本局结束 · 结算（含抠底与升级） */}
-          {isRoundEnd && playState && (
-            <RoundSettlement
-              trickCount={playState.tricks.length}
-              defendingPoints={playState.defendingPoints}
-              bankerPoints={playState.bankerPoints}
-              bottom={playState.bottom}
-              bottomCards={buriedCards}
-              banker={banker}
-              levels={levels}
-              laps={laps}
-              levelSettlement={levelSettlement}
-              onViewPlayLog={() => openPlayLog('full')}
-              onViewInitialHands={fullHandsRef.current
-                ? () => setInitialHandsOpen(true)
-                : undefined}
-              onNextRound={startNextRound}
-            />
-          )}
-
-          {/* 翻底牌逐张展示 */}
-          {flipping && (
-            <div className="flip-strip">
-              {bottomRef.current.slice(0, flipCount).map(c => (
-                <CardComponent key={c.id} card={c} faceUp={true} small={true} />
-              ))}
-            </div>
-          )}
-
-          {/* 翻底记录（点击“翻底定主”展开） */}
-          {showFlipLog && flipLog.length > 0 && (
-            <div className="flip-strip flip-strip--log">
-              {flipLog.map(c => (
-                <CardComponent key={c.id} card={c} faceUp={true} small={true} />
-              ))}
-            </div>
-          )}
-
-          {/* 撤销 / 继续托管 / 查看底牌（查看底牌的按钮固定在这一行） */}
-          <div className="action-row">
-            <BottomReveal cards={buriedCards} />
-            <button
-              className="undo-button"
-              onClick={undo}
-              disabled={!canUndo}
-              title={undoTitle}
-            >
-              ↩ 撤销{canUndo ? `（${undoTarget.steps}）` : ''}
-            </button>
-            {autoPaused && (
-              <button
-                className="resume-button"
-                onClick={() => setAutoPaused(false)}
-                title="恢复托管：让 AI 继续自动埋底 / 出牌"
-              >
-                ▶ 继续托管
-              </button>
-            )}
-          </div>
-
-        </div>
+        <TableCenter
+          declareToast={declareToast}
+          isPlaying={isPlaying}
+          isRoundEnd={isRoundEnd}
+          isDealing={isDealing}
+          isBidding={isBidding}
+          isBurying={isBurying}
+          autoPaused={autoPaused}
+          hasNorthBidBar={northBidBar !== null}
+          bidState={bidState}
+          trumpSuit={trumpSuit}
+          levelRank={levelRank}
+          bidSeconds={bidSeconds}
+          flipping={flipping}
+          bankerIsAuto={bankerIsAuto}
+          banker={banker}
+          selectedCount={selectedIndices.size}
+          playState={playState}
+          animatingCardIds={animatingCardIds}
+          levels={levels}
+          laps={laps}
+          levelSettlement={levelSettlement}
+          buriedCards={buriedCards}
+          bottom={bottomRef.current}
+          flipCount={flipCount}
+          flipLog={flipLog}
+          showFlipLog={showFlipLog}
+          canUndo={canUndo}
+          undoSteps={undoTarget?.steps ?? 0}
+          undoTitle={undoTitle}
+          onUndo={undo}
+          onResumeAuto={() => setAutoPaused(false)}
+          onViewPlayLog={() => openPlayLog("full")}
+          onViewInitialHands={fullHandsRef.current
+            ? () => setInitialHandsOpen(true)
+            : undefined}
+          onNextRound={startNextRound}
+        />
 
         {/* 东家 */}
         <div className="table__east">
           <div className={northBidBar && visibility.E
-            ? 'side-line side-line--below-bid'
-            : 'side-line'}
+            ? "side-line side-line--below-bid"
+            : "side-line"}
           >
           <OpponentHand
             position={PlayerPosition.East}
@@ -2354,81 +1698,38 @@ function App() {
       </div>
 
       {/* ---- 底部：南家（玩家）/ 庄家埋底 ---- */}
-      <div className="bottom-area">
-        <div className="bottom-header">
-          <div className="bottom-header__left">
-            <span className="bottom-title">
-              {isBurying && banker === PlayerPosition.South
-                ? `庄家（${POSITION_NAME_ZH[banker]}家）埋底`
-                : '南家（你）'}
-            </span>
-            <PlayerModeButton
-              position={PlayerPosition.South}
-              mode={playerModes[PlayerPosition.South]}
-              onToggle={() => toggleMode(PlayerPosition.South)}
-            />
-          </div>
-          <span className="bottom-count">
-            {handForDisplay.length} 张
-          </span>
-        </div>
-
-        {/* 埋底控制栏 */}
-        {isBurying && banker && (
-          <div className="center-row center-row--spaced">
-            <BottomCards
-              banker={banker}
-              auto={bankerIsAuto}
-              paused={autoPaused}
-              selectedCount={selectedIndices.size}
-              requiredCount={BOTTOM_COUNT}
-              buriedPoints={selectedBuriedPoints}
-              onConfirm={confirmBury}
-              onClear={() => setSelectedIndices(new Set())}
-              onHint={hintBury}
-            />
-          </div>
-        )}
-
-        {/* 出牌控制栏（南家）：始终占位（牌桌高度不随轮次变化） */}
-        {reservePlayBarRow && playState && (
-          <div className="center-row center-row--spaced center-row--playbar">
-            {showBottomPlayBar && renderPlayBar()}
-          </div>
-        )}
-
-        {/* 南家报主栏（发牌/叫主阶段） */}
-        <div className="center-row">
-          {!isBurying && showBar && renderBiddingBar(PlayerPosition.South)}
-          {/* 南家非手动时不显示报主栏：给出原因（否则容易以为「报主框消失了」） */}
-          {!isBurying && !showBar && !southManual && (isDealing || isBidding) && (
-            <div className="bid-placeholder">
-              南家当前为托管，AI 将自动参与亮主
-            </div>
-          )}
-        </div>
-
-        <div className="hand-row" data-player-hand={PlayerPosition.South}>
-          {isBurying && bankerIsAuto ? (
-            <div className="auto-bury">
-              {autoPaused
-                ? '⏸ 托管已暂停（点「继续托管」或把庄家切为手动）'
-                : `🤖 ${banker ? `${POSITION_NAME_ZH[banker]}家` : ''}托管埋底中…`}
-            </div>
-          ) : (
-            <PlayerHand
-              groups={groupCardsForDisplay(handForDisplay, trumpSuit, levelRank)}
-              trumpSuit={trumpSuit}
-              levelRank={levelRank}
-              selectedIndices={canSelectHand ? effectiveSelectedIndices : undefined}
-              onToggleCard={canSelectHand ? toggleCard : undefined}
-              sourceCardIds={buryingManualBanker && banker === PlayerPosition.South
-                ? bottomOriginIds
-                : undefined}
-            />
-          )}
-        </div>
-      </div>
+      <BottomArea
+        isBurying={isBurying}
+        isDealing={isDealing}
+        isBidding={isBidding}
+        banker={banker}
+        bankerIsAuto={bankerIsAuto}
+        autoPaused={autoPaused}
+        selectedCount={selectedIndices.size}
+        selectedBuriedPoints={selectedBuriedPoints}
+        onConfirmBury={confirmBury}
+        onClearSelection={() => setSelectedIndices(new Set())}
+        onHintBury={hintBury}
+        reservePlayBarRow={reservePlayBarRow}
+        playState={playState}
+        playBar={showBottomPlayBar ? renderPlayBar() : null}
+        showBar={showBar}
+        southManual={southManual}
+        southBidBar={!isBurying && showBar
+          ? renderBiddingBar(PlayerPosition.South)
+          : null}
+        requiredBottomCount={BOTTOM_COUNT}
+        hand={handForDisplay}
+        trumpSuit={trumpSuit}
+        levelRank={levelRank}
+        canSelectHand={canSelectHand}
+        selectedIndices={effectiveSelectedIndices}
+        onToggleCard={toggleCard}
+        buryingManualBanker={buryingManualBanker}
+        bottomOriginIds={bottomOriginIds}
+        southMode={playerModes[PlayerPosition.South]}
+        onToggleMode={() => toggleMode(PlayerPosition.South)}
+      />
 
       {/* 甩牌被拦：只告知出牌者「被拦了」，不透露是谁 / 哪些牌 / 对方持有什么 */}
       {isPlaying && playState?.trick.throwBlocked && (
@@ -2509,335 +1810,53 @@ function App() {
       />
 
       {/* 自定义规则（只读）：说明「新的一局」里的可选规则 */}
-      <ConfirmDialog
+      <RulesDialog
         open={showRules}
-        title="自定义规则"
-        description={"以下选项可在「游戏 → 新的一局」中设置，此处仅作说明（只读）。"}
-        width={420}
-        confirmLabel="知道了"
-        hideCancel={true}
-        onConfirm={() => setShowRules(false)}
-        onCancel={() => setShowRules(false)}
-      >
-        <div className="rules-dialog__list">
-          {[{
-            name: '初始等级',
-            value: `打 ${RANK_NAME[startLevel]}`,
-            desc: '新开一局时南北与东西双方都从这个级牌开始打，可选 2 – A，默认打 2。'
-              + '只决定「新的一局」的起点，之后按升级结果继续。',
-          }, {
-            name: '允许反自己亮的主',
-            value: rules.allowSelfOverride ? '开启' : '关闭',
-            desc: '默认关闭：只能反别人亮的主。开启后可以用更强的报品压掉自己亮的主。'
-              + '同一报品内的补强（单张 → 对子、对子 → 对王）始终允许，不受此开关影响。',
-          }].map(item => (
-            <div key={item.name}>
-              <div className="rules-dialog__item-head">
-                <span className="rules-dialog__name">{item.name}</span>
-                <span className="rules-dialog__value">
-                  {item.value}
-                </span>
-              </div>
-              <div className="rules-dialog__desc">
-                {item.desc}
-              </div>
-            </div>
-          ))}
-        </div>
-      </ConfirmDialog>
+        startLevel={startLevel}
+        rules={rules}
+        onClose={() => setShowRules(false)}
+      />
 
       {/* 本局洗牌种子（只读）：每局随机生成；重新发牌时可指定 */}
-      <ConfirmDialog
+      <SeedDialog
         open={showSeed}
-        title="本局种子"
-        description={dealSeed === null
-          ? '当前局面是导入的，没有种子记录。'
-          : '128 位洗牌种子（IPv6 式 8 组十六进制）。\n种子固定时，四家手牌与 8 张底牌完全相同。'}
-        width={480}
-        confirmLabel="知道了"
-        hideCancel={true}
-        onConfirm={() => setShowSeed(false)}
-        onCancel={() => setShowSeed(false)}
-      >
-        {dealSeed !== null && (
-          <div className="seed-dialog">
-            <span className="seed-dialog__value">
-              {dealSeed}
-            </span>
-            <button
-              type="button"
-              className="seed-dialog__copy"
-              onClick={copySeed}
-            >
-              {seedCopied ? '✅ 已复制' : '📋 复制'}
-            </button>
-          </div>
-        )}
-      </ConfirmDialog>
+        dealSeed={dealSeed}
+        copied={seedCopied}
+        onCopy={copySeed}
+        onClose={() => setShowSeed(false)}
+      />
 
       {/* 重新发牌确认框：随机种子 / 使用当前种子 / 指定种子 */}
-      <ConfirmDialog
+      <RedealDialog
         open={confirmRedeal}
-        title="重新发牌？"
-        description={'会清除报主记录并重新发牌；庄家与级牌都不变。\n（抢庄局仍为抢庄局：庄家由亮主者决定。）'}
-        width={460}
-        confirmLabel="重新发牌"
-        cancelLabel="取消"
-        danger={true}
-        confirmDisabled={redealMode === 'custom' && !redealSeedValid}
+        dealSeed={dealSeed}
+        mode={redealMode}
+        seedInput={redealSeedInput}
+        seedValid={redealSeedValid}
+        onModeChange={setRedealMode}
+        onSeedInputChange={setRedealSeedInput}
         onConfirm={confirmRedealRound}
         onCancel={() => setConfirmRedeal(false)}
-      >
-        <div className="rules-dialog__caption">
-          洗牌种子
-        </div>
-        <div className="rules-dialog__list rules-dialog__list--options">
-          <label className="option-radio">
-            <input
-              type="radio"
-              name="redeal-seed-mode"
-              className="option-radio__control"
-              checked={redealMode === 'random'}
-              onChange={() => setRedealMode('random')}
-            />
-            <span className="option-radio__text">
-              随机种子
-            </span>
-          </label>
-
-          <label className={dealSeed === null ? 'option-radio option-radio--disabled' : 'option-radio'}>
-            <input
-              type="radio"
-              name="redeal-seed-mode"
-              className="option-radio__control"
-              checked={redealMode === 'current'}
-              disabled={dealSeed === null}
-              onChange={() => setRedealMode('current')}
-            />
-            <span className="option-radio__text">
-              使用当前种子
-              <span className="option-radio__value">
-                {dealSeed === null ? '（导入局面，无种子）' : dealSeed}
-              </span>
-            </span>
-          </label>
-
-          <label className="option-radio">
-            <input
-              type="radio"
-              name="redeal-seed-mode"
-              className="option-radio__control"
-              checked={redealMode === 'custom'}
-              onChange={() => setRedealMode('custom')}
-            />
-            <span className="option-radio__text">
-              指定种子
-            </span>
-          </label>
-
-          <input
-            type="text"
-            inputMode="text"
-            maxLength={39}
-            spellCheck={false}
-            className="option-input"
-            value={redealSeedInput}
-            placeholder="9f86:d0e4:6a2e:7b12:4c1f:88aa:0b3d:5e71"
-            disabled={redealMode !== 'custom'}
-            onChange={event => setRedealSeedInput(
-              event.target.value.toLowerCase().replace(/[^0-9a-f:]/g, '').slice(0, 39),
-            )}
-          />
-
-          <div className="option-format">
-            128 位 · IPv6 式 8 组十六进制（每组 1~4 位，可用 :: 压缩）
-          </div>
-
-          <div className={redealMode === 'custom' && !redealSeedValid
-            ? 'option-hint option-hint--bad option-hint--indent'
-            : 'option-hint option-hint--indent'}
-          >
-            {redealMode === 'custom' && !redealSeedValid
-              ? '种子格式不正确：需 128 位（8 组十六进制，或 0 ~ 2^128-1 的十进制整数）'
-              : '同一种子每次发到的牌完全相同；当前种子可在「查看 → 查看种子」里看到。'}
-          </div>
-        </div>
-      </ConfirmDialog>
+      />
 
       {/* 新的一局确认框：起始等级 / 规则 / 种子 / 庄家 */}
-      <ConfirmDialog
+      <NewGameDialog
         open={confirmNewGame}
-        title="开始新的一局？"
-        description={`当前这局的进度将全部清空：手牌、分数、等级都会重置，\n双方从打 ${RANK_NAME[draftStartLevel]} 重新开始。`}
-        width={460}
-        confirmLabel="开始新的一局"
-        cancelLabel="取消"
-        danger={true}
-        confirmDisabled={!draftNewGameSeedValid}
+        dealSeed={dealSeed}
+        startLevel={draftStartLevel}
+        rules={draftRules}
+        seedMode={draftSeedMode}
+        seedInput={draftSeedInput}
+        bankerMode={draftBankerMode}
+        seedValid={draftNewGameSeedValid}
+        onStartLevelChange={setDraftStartLevel}
+        onRulesChange={setDraftRules}
+        onSeedModeChange={setDraftSeedMode}
+        onSeedInputChange={setDraftSeedInput}
+        onBankerModeChange={setDraftBankerMode}
         onConfirm={startNewGameFromDialog}
         onCancel={() => setConfirmNewGame(false)}
-      >
-        <div className="rules-dialog__caption">
-          规则选项
-        </div>
-        <div className="rules-dialog__list rules-dialog__list--options">
-          <label className="option-row">
-            初始等级
-            <select
-              className="option-select"
-              value={draftStartLevel}
-              onChange={event => setDraftStartLevel(Number(event.target.value) as Rank)}
-            >
-              {LEVEL_RANKS.map(rank => (
-                <option key={rank} value={rank} className="option-item">
-                  {RANK_NAME[rank]}
-                </option>
-              ))}
-            </select>
-            <span className="option-hint">默认 2</span>
-          </label>
-
-          <label className="option-row">
-            <input
-              type="checkbox"
-              className="option-checkbox"
-              checked={draftRules.allowSelfOverride}
-              onChange={event => setDraftRules(prev => ({
-                ...prev,
-                allowSelfOverride: event.target.checked,
-              }))}
-            />
-            允许反自己亮的主
-          </label>
-        </div>
-
-        <div className="rules-dialog__caption rules-dialog__caption--spaced">
-          洗牌种子
-        </div>
-        <div className="rules-dialog__list rules-dialog__list--options">
-          <label className="option-radio">
-            <input
-              type="radio"
-              name="new-game-seed-mode"
-              className="option-radio__control"
-              checked={draftSeedMode === 'random'}
-              onChange={() => setDraftSeedMode('random')}
-            />
-            <span className="option-radio__text">
-              随机种子
-            </span>
-          </label>
-
-          <label className={dealSeed === null
-            ? 'option-radio option-radio--disabled'
-            : 'option-radio'}
-          >
-            <input
-              type="radio"
-              name="new-game-seed-mode"
-              className="option-radio__control"
-              checked={draftSeedMode === 'current'}
-              disabled={dealSeed === null}
-              onChange={() => setDraftSeedMode('current')}
-            />
-            <span className="option-radio__text">
-              使用当前种子
-              <span className="option-radio__value">
-                {dealSeed === null ? '（导入局面，无种子）' : dealSeed}
-              </span>
-            </span>
-          </label>
-
-          <label className="option-radio">
-            <input
-              type="radio"
-              name="new-game-seed-mode"
-              className="option-radio__control"
-              checked={draftSeedMode === 'custom'}
-              onChange={() => setDraftSeedMode('custom')}
-            />
-            <span className="option-radio__text">
-              指定种子
-            </span>
-          </label>
-
-          <input
-            type="text"
-            inputMode="text"
-            maxLength={39}
-            spellCheck={false}
-            className="option-input"
-            value={draftSeedInput}
-            placeholder="9f86:d0e4:6a2e:7b12:4c1f:88aa:0b3d:5e71"
-            disabled={draftSeedMode !== 'custom'}
-            onChange={event => setDraftSeedInput(
-              event.target.value.toLowerCase().replace(/[^0-9a-f:]/g, '').slice(0, 39),
-            )}
-          />
-
-          <div className="option-format">
-            128 位 · IPv6 式 8 组十六进制（每组 1~4 位，可用 :: 压缩）
-          </div>
-
-          <div className={draftSeedMode === 'custom' && !draftNewGameSeedValid
-            ? 'option-hint option-hint--bad option-hint--indent'
-            : 'option-hint option-hint--indent'}
-          >
-            {draftSeedMode === 'custom' && !draftNewGameSeedValid
-              ? '种子格式不正确：需 128 位（8 组十六进制，或 0 ~ 2^128-1 的十进制整数）'
-              : '同一种子每次发到的牌完全相同；「指定种子」可复现某一局。'}
-          </div>
-        </div>
-
-        <div className="rules-dialog__caption rules-dialog__caption--spaced">
-          庄家
-        </div>
-        <div className="rules-dialog__list rules-dialog__list--options">
-          <label className="option-radio">
-            <input
-              type="radio"
-              name="new-game-banker"
-              className="option-radio__control"
-              checked={draftBankerMode === 'bid'}
-              onChange={() => setDraftBankerMode('bid')}
-            />
-            <span className="option-radio__text">
-              抢庄（庄家由亮主者决定）
-            </span>
-          </label>
-
-          <label className="option-radio">
-            <input
-              type="radio"
-              name="new-game-banker"
-              className="option-radio__control"
-              checked={draftBankerMode !== 'bid'}
-              onChange={() => setDraftBankerMode(PlayerPosition.East)}
-            />
-            <span className="option-radio__text">
-              指定庄家
-            </span>
-          </label>
-
-          <label className="option-row option-row--indent">
-            <select
-              className="option-select"
-              value={draftBankerMode === 'bid' ? PlayerPosition.East : draftBankerMode}
-              disabled={draftBankerMode === 'bid'}
-              onChange={event => setDraftBankerMode(event.target.value as PlayerPosition)}
-            >
-              {ALL_POSITIONS.map(position => (
-                <option key={position} value={position} className="option-item">
-                  {POSITION_NAME_ZH[position]}家
-                </option>
-              ))}
-            </select>
-            <span className="option-hint">
-              {draftBankerMode === 'bid' ? '默认：亮主者坐庄' : '叫主只定主花色，不改庄家'}
-            </span>
-          </label>
-        </div>
-      </ConfirmDialog>
+      />
     </div>
   );
 }

@@ -1,0 +1,424 @@
+// ============================================================
+// AI 领出加成 / 惩罚（单张与多张领出共用）
+// ============================================================
+import { doorOf, slotOf, throwFallback, type HandShape } from "../hand.ts";
+import { Hands, PlayState } from "../play.ts";
+import { trickPoints } from "../scoring.ts";
+import { ALL_POSITIONS, HandType, Rank, Suit, isPointCard, teamOf, type Card, type PlayerPosition } from "../types.ts";
+import { hasConsecutivePairRun, leadPairUnits } from "./common.ts";
+import { ACE_DOOMED_BONUS, ACE_LAST_CARD_BONUS, ACE_PAIR_MIN_WORTH_POINTS, ACE_PAIR_NO_POINT_PENALTY, ACE_PAIR_THROW_BONUS, LEAD_BIG_JOKER_PENALTY, LEAD_SMALL_JOKER_PENALTY, LEAD_TRUMP_POINT_MAX_TRICK_POINTS, PAIR_KEEP_POINT_PAIR_BONUS, PAIR_LURE_ACE_BONUS, PAIR_LURE_KING_BONUS, PAIR_SACRIFICE_MAX_BONUS, PAIR_SACRIFICE_POINT_PENALTY, PAIR_WEAK_OPPONENT_BONUS, SAFE_POINT_LEAD_BONUS, SIDE_SUITS, SPLIT_BIG_PAIR_PENALTY, SPLIT_KING_BONUS } from "./constants.ts";
+export function safePointLeadBonus(
+  card: Card,
+  hands: Hands,
+  player: PlayerPosition,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  // 只处理 10 分牌；该牌为级牌时是主牌，本技巧不适用
+  if (card.rank !== Rank.King && card.rank !== Rank.Ten) return 0;
+  if (card.rank === levelRank) return 0;
+
+  const door = doorOf(card, trumpSuit, levelRank);
+  if (door === "trump") return 0;
+
+  // 手里有同门同点数的另一张 → 优先按对子整体出，不奖励拆单张
+  const hasPairMate = hands[player].some(c =>
+    c.id !== card.id && c.suit === card.suit && c.rank === card.rank);
+  if (hasPairMate) return 0;
+
+  const slot = slotOf(card, trumpSuit, levelRank);
+  const opponents = ALL_POSITIONS.filter(pos => teamOf(pos) !== teamOf(player));
+  for (const pos of opponents) {
+    const hand = hands[pos];
+    // 对手手里有更大的同门牌 → 这张 10 分牌不是最高牌
+    if (hand.some(c =>
+      doorOf(c, trumpSuit, levelRank) === door
+      && slotOf(c, trumpSuit, levelRank) > slot,
+    )) {
+      return 0;
+    }
+    // 对手该门缺门且手里还有主牌 → 可能直接毙掉
+    const hasDoor = hand.some(c => doorOf(c, trumpSuit, levelRank) === door);
+    const canRuff = hand.some(c => doorOf(c, trumpSuit, levelRank) === "trump");
+    if (!hasDoor && canRuff) {
+      return 0;
+    }
+  }
+
+  return SAFE_POINT_LEAD_BONUS;
+}
+
+/**
+ * 这张牌领出去能不能保证大出：同门没有对手更大的牌，也没有断门带主（可毙）的对手。
+ */
+export function singleLeadIsSafe(
+  card: Card,
+  hands: Hands,
+  player: PlayerPosition,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): boolean {
+  const door = doorOf(card, trumpSuit, levelRank);
+  const slot = slotOf(card, trumpSuit, levelRank);
+  return ALL_POSITIONS
+    .filter(pos => pos !== player && teamOf(pos) !== teamOf(player))
+    .every(pos => {
+      const hand = hands[pos];
+      if (hand.some(c =>
+        doorOf(c, trumpSuit, levelRank) === door
+        && slotOf(c, trumpSuit, levelRank) > slot)) {
+        return false;
+      }
+      if (door === "trump") return true;
+      const hasDoor = hand.some(c => doorOf(c, trumpSuit, levelRank) === door);
+      const canRuff = hand.some(c => doorOf(c, trumpSuit, levelRank) === "trump");
+      return hasDoor || !canRuff;
+    });
+}
+
+/** 别人（对手 + 对家）手里有没有这门的对子 */
+export function othersHavePairInDoor(
+  hands: Hands,
+  player: PlayerPosition,
+  door: Suit,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): boolean {
+  return ALL_POSITIONS.some(pos =>
+    pos !== player
+    && leadPairUnits(
+      hands[pos].filter(card => doorOf(card, trumpSuit, levelRank) === door),
+      trumpSuit, levelRank,
+    ).length > 0);
+}
+
+export function aceLeadBonus(
+  cards: Card[],
+  lead: HandShape,
+  hands: Hands,
+  player: PlayerPosition,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  // 只对副牌（主牌 A 是吊主牌，另有规则）
+  if (lead.door === null || lead.door === "trump") return 0;
+  const door = lead.door;
+  const aces = cards.filter(card => card.rank === Rank.Ace);
+  if (aces.length === 0) return 0;
+
+  const hand = hands[player];
+  const inDoor = hand.filter(
+    card => doorOf(card, trumpSuit, levelRank) === door,
+  );
+
+  // ① / ③ 单张 A
+  if (lead.type === HandType.Single) {
+    // 该门只剩这一张 A → 现在领出就稳收一墩
+    if (inDoor.length === 1) {
+      return singleLeadIsSafe(aces[0], hands, player, trumpSuit, levelRank)
+        ? ACE_LAST_CARD_BONUS
+        : 0;
+    }
+    // 只剩 A + 一张小牌：别人一领这门的对子，A 就会被一起带走
+    if (inDoor.length === 2
+      && leadPairUnits(inDoor, trumpSuit, levelRank).length === 0
+      && othersHavePairInDoor(hands, player, door, trumpSuit, levelRank)) {
+      return ACE_DOOMED_BONUS;
+    }
+    return 0;
+  }
+
+  // ② A + 一对大牌 一起甩（对子不够大时甩牌本身就会被拦，这里只认成立的甩牌）
+  if (lead.type === HandType.Throw && aces.length === 1 && lead.pairs >= 1) {
+    const others = ALL_POSITIONS
+      .filter(pos => pos !== player)
+      .map(pos => hands[pos]);
+    if (throwFallback(cards, others, trumpSuit, levelRank) === null) {
+      return ACE_PAIR_THROW_BONUS;
+    }
+  }
+  return 0;
+}
+
+/**
+ * 某门里有没有「强势副牌」：A + 对子（AKK 之类）或拖拉机。
+ * 单张 A、一对 A（AA 本身）都不算强势。
+ */
+export function hasStrongSidePlay(
+  hand: Card[],
+  door: Suit,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): boolean {
+  const inDoor = hand.filter(
+    card => doorOf(card, trumpSuit, levelRank) === door,
+  );
+  const units = leadPairUnits(inDoor, trumpSuit, levelRank);
+  // 拖拉机（两连对及以上）
+  if (hasConsecutivePairRun(units, 2)) return true;
+  // A + 一对（AKK 之类）；A 自己成对（AA）不算
+  if (!inDoor.some(card => card.rank === Rank.Ace)) return false;
+  const pairedIds = new Set(units.flatMap(unit => unit.cards.map(c => c.id)));
+  const bareAce = inDoor.some(
+    card => card.rank === Rank.Ace && !pairedIds.has(card.id),
+  );
+  const pairNotAce = units.some(unit => unit.cards[0].rank !== Rank.Ace);
+  return bareAce && pairNotAce;
+}
+
+/** 两名对手都没有强势副牌可打（接牌后也打不出 AKK / 拖拉机） */
+export function opponentsLackStrongSidePlays(
+  hands: Hands,
+  player: PlayerPosition,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): boolean {
+  return ALL_POSITIONS
+    .filter(pos => pos !== player && teamOf(pos) !== teamOf(player))
+    .every(pos => SIDE_SUITS
+      .filter(suit => suit !== trumpSuit)
+      .every(suit => !hasStrongSidePlay(hands[pos], suit, trumpSuit, levelRank)));
+}
+
+/**
+ * 领出副牌对子的「弃对子」加成。
+ * 只有「对手能用更大的同门对子接走」时才算（被毙的交给钓主评分）。
+ */
+export function sacrificePairLeadBonus(
+  cards: Card[],
+  lead: HandShape,
+  hands: Hands,
+  player: PlayerPosition,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  if (lead.door === null || lead.door === "trump") return 0;
+  if (lead.type !== HandType.Pair || cards.length !== 2) return 0;
+
+  const door = lead.door;
+  const ourSlot = slotOf(cards[0], trumpSuit, levelRank);
+  const higher = ALL_POSITIONS
+    .filter(pos => pos !== player && teamOf(pos) !== teamOf(player))
+    .flatMap(pos => leadPairUnits(
+      hands[pos].filter(card => doorOf(card, trumpSuit, levelRank) === door),
+      trumpSuit, levelRank,
+    ).filter(unit => unit.slot > ourSlot));
+  if (higher.length === 0) return 0;
+
+  let bonus = 0;
+
+  // ① 钓出对手的大对子（对手会用最小的一对压，越大越值钱）
+  const cheapest = higher.reduce((a, b) => (b.slot < a.slot ? b : a));
+  if (cheapest.cards[0].rank === Rank.Ace) bonus += PAIR_LURE_ACE_BONUS;
+  else if (cheapest.cards[0].rank === Rank.King) bonus += PAIR_LURE_KING_BONUS;
+
+  // ② 对手接过牌权也没有强势副牌可打
+  if (opponentsLackStrongSidePlays(hands, player, trumpSuit, levelRank)) {
+    bonus += PAIR_WEAK_OPPONENT_BONUS;
+  }
+
+  // ③ 手里另有一对有分的对子：送掉这一对后它能变成该门最大
+  if (trickPoints(cards) === 0) {
+    const inDoor = hands[player].filter(
+      card => doorOf(card, trumpSuit, levelRank) === door,
+    );
+    const ownUnits = leadPairUnits(inDoor, trumpSuit, levelRank)
+      .filter(unit => !unit.cards.some(c => c.id === cards[0].id));
+    const protects = ownUnits.some(unit =>
+      trickPoints(unit.cards) > 0
+      && higher.length === 1
+      && higher[0].slot > unit.slot);
+    if (protects) bonus += PAIR_KEEP_POINT_PAIR_BONUS;
+  }
+
+  // 这一墩要白送 ≥ 20 分（自己扔的是 10 对 / K 对）→ 降权
+  if (trickPoints(cards) >= 20) bonus -= PAIR_SACRIFICE_POINT_PENALTY;
+
+  return Math.min(bonus, PAIR_SACRIFICE_MAX_BONUS);
+}
+
+export function splitBigPairPenalty(
+  card: Card,
+  hands: Hands,
+  player: PlayerPosition,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  if (card.rank !== Rank.Ace && card.rank !== Rank.King) return 0;
+  if (card.rank === levelRank) return 0;
+  const hasMate = hands[player].some(c =>
+    c.id !== card.id && c.suit === card.suit && c.rank === card.rank);
+  if (!hasMate) return 0;
+  return singleLeadIsSafe(card, hands, player, trumpSuit, levelRank)
+    ? 0
+    : SPLIT_BIG_PAIR_PENALTY;
+}
+
+/** 领出王（主牌里唯一的「永远安全」大牌）的保留惩罚；其它牌 → 0 */
+export function leadJokerPenalty(
+  card: Card,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  if (doorOf(card, trumpSuit, levelRank) !== "trump") return 0;
+  if (card.rank === Rank.BigJoker) return LEAD_BIG_JOKER_PENALTY;
+  if (card.rank === Rank.SmallJoker) return LEAD_SMALL_JOKER_PENALTY;
+  return 0;
+}
+
+export function leadTrumpPointJokerPenalty(
+  plays: PlayState["trick"]["plays"],
+  lead: HandShape,
+  winner: PlayerPosition,
+  rootTeam: ReturnType<typeof teamOf>,
+  points: number,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  if (lead.door !== "trump") return 0;
+  if (lead.count !== 1) return 0;
+  if (points > LEAD_TRUMP_POINT_MAX_TRICK_POINTS) return 0;
+  if (teamOf(winner) !== rootTeam) return 0;
+
+  // 领出的牌必须是主分牌；王由 leadJokerPenalty 单独处理，级牌是控制牌不算
+  const led = plays[0].cards[0];
+  if (led.rank === levelRank) return 0;
+  if (!isPointCard(led.rank)) return 0;
+
+  const winnerCards = plays.find(play => play.player === winner)?.cards ?? [];
+  if (winnerCards.some(card => card.rank === Rank.BigJoker)) {
+    return LEAD_BIG_JOKER_PENALTY;
+  }
+  if (winnerCards.some(card => card.rank === Rank.SmallJoker)) {
+    return LEAD_SMALL_JOKER_PENALTY;
+  }
+  return 0;
+}
+
+/**
+ * 拆 KK 领单张 K 的加成：
+ * 对手持有该门 AA，且 AA 是其在该门唯一的对子。
+ * 此时若领 KK，对手可以用 AA 作为对子直接管上；拆成单张 K 则迫使对手要么拆掉唯一的对子，
+ * 要么放掉这一墩。
+ */
+export function splitKingLeadBonus(
+  card: Card,
+  hands: Hands,
+  player: PlayerPosition,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  if (card.rank !== Rank.King || card.rank === levelRank) return 0;
+  const door = doorOf(card, trumpSuit, levelRank);
+  if (door === "trump") return 0;
+
+  const hasPairMate = hands[player].some(c =>
+    c.id !== card.id && c.suit === card.suit && c.rank === Rank.King);
+  if (!hasPairMate) return 0;
+
+  const opponents = ALL_POSITIONS.filter(pos => teamOf(pos) !== teamOf(player));
+  for (const pos of opponents) {
+    const oppDoorCards = hands[pos].filter(
+      c => doorOf(c, trumpSuit, levelRank) === door,
+    );
+    const pairs = leadPairUnits(oppDoorCards, trumpSuit, levelRank);
+    const hasAces = pairs.some(unit => unit.cards[0].rank === Rank.Ace);
+    if (hasAces && pairs.length === 1) return SPLIT_KING_BONUS;
+  }
+  return 0;
+}
+
+/** 跟「对子」时，某家**最少**被迫要出的分数（对手视角：会挑最不值钱的跟） */
+export function minPointsForcedVsPair(
+  hand: Card[],
+  door: Suit,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  const need = 2;
+  const inDoor = hand.filter(c => doorOf(c, trumpSuit, levelRank) === door);
+  const inDoorIds = new Set(inDoor.map(c => c.id));
+  const sortedFill = hand
+    .filter(c => !inDoorIds.has(c.id))
+    .map(c => trickPoints([c]))
+    .sort((a, b) => a - b);
+
+  if (inDoor.length >= need) {
+    const units = leadPairUnits(inDoor, trumpSuit, levelRank);
+    // 有对必对：挑一对最不值钱的
+    if (units.length > 0) {
+      return Math.min(...units.map(u => trickPoints(u.cards)));
+    }
+    // 没有对子：自由选 2 张，挑最不值钱的
+    const points = inDoor.map(c => trickPoints([c])).sort((a, b) => a - b);
+    return points[0] + points[1];
+  }
+
+  // 该门不足：门内牌必出，补牌挑最不值钱的
+  return trickPoints(inDoor)
+    + sortedFill.slice(0, need - inDoor.length).reduce((sum, p) => sum + p, 0);
+}
+
+/** 跟「对子」时，某家**最多**能加多少分（对家视角：愿意加分） */
+export function maxPointsAddableVsPair(
+  hand: Card[],
+  door: Suit,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  const need = 2;
+  const inDoor = hand.filter(c => doorOf(c, trumpSuit, levelRank) === door);
+  const inDoorIds = new Set(inDoor.map(c => c.id));
+  const sortedFill = hand
+    .filter(c => !inDoorIds.has(c.id))
+    .map(c => trickPoints([c]))
+    .sort((a, b) => b - a);
+
+  if (inDoor.length >= need) {
+    const units = leadPairUnits(inDoor, trumpSuit, levelRank);
+    // 有对必对：挑一对最值钱的（对家愿意送分）
+    if (units.length > 0) {
+      return Math.max(...units.map(u => trickPoints(u.cards)));
+    }
+    // 没有对子：自由选 2 张，挑最值钱的
+    const points = inDoor.map(c => trickPoints([c])).sort((a, b) => b - a);
+    return points[0] + points[1];
+  }
+
+  // 该门不足：门内牌必出，补牌挑最值钱的
+  return trickPoints(inDoor)
+    + sortedFill.slice(0, need - inDoor.length).reduce((sum, p) => sum + p, 0);
+}
+
+/**
+ * 空甩一对 A 的降权：副牌 AA 领出后，对家加不了分、对手也逼不出分 → 扣分。
+ * 主牌 A 对（吊主）与单张 A 不受影响。
+ */
+export function acePairLeadPenalty(
+  cards: Card[],
+  lead: HandShape,
+  hands: Hands,
+  player: PlayerPosition,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  if (lead.type !== HandType.Pair || cards.length !== 2) return 0;
+  if (!cards.every(c => c.rank === Rank.Ace)) return 0;
+  const door = doorOf(cards[0], trumpSuit, levelRank);
+  if (door === "trump") return 0;
+
+  const partner = ALL_POSITIONS.find(
+    pos => pos !== player && teamOf(pos) === teamOf(player),
+  );
+  const partnerPoints = partner
+    ? maxPointsAddableVsPair(hands[partner], door, trumpSuit, levelRank)
+    : 0;
+  const opponentPoints = ALL_POSITIONS
+    .filter(pos => teamOf(pos) !== teamOf(player))
+    .reduce((sum, pos) =>
+      sum + minPointsForcedVsPair(hands[pos], door, trumpSuit, levelRank), 0);
+
+  return partnerPoints + opponentPoints >= ACE_PAIR_MIN_WORTH_POINTS
+    ? 0
+    : ACE_PAIR_NO_POINT_PENALTY;
+}

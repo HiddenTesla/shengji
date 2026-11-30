@@ -1,0 +1,271 @@
+// ============================================================
+// 牌桌中心：报主泡泡 / 阶段提示 / 出牌区 / 结算 / 翻底 / 撤销行
+// （从 App.tsx 拆出）
+// ============================================================
+
+import { BidStrength, type BidState } from "../core/bidding.ts";
+import { type LapBoard, type LevelBoard, type LevelSettlement } from "../core/rank.ts";
+import { type PlayState } from "../core/play.ts";
+import {
+  type Card,
+  type PlayerPosition,
+  type Rank,
+  Suit,
+  POSITION_NAME_ZH,
+  SUIT_SYMBOL,
+} from "../core/types.ts";
+import { cssVars } from "../utils/cssVars.ts";
+import { BOTTOM_COUNT, TRUMP_TEXT_COLORS } from "../app/constants.ts";
+import { trumpOfDeclaration } from "../app/format.ts";
+import type { DeclareToast } from "../app/types.ts";
+import BottomReveal from "./BottomReveal.tsx";
+import CardComponent from "./CardComponent.tsx";
+import RoundSettlement from "./RoundSettlement.tsx";
+import TrickArea from "./TrickArea.tsx";
+
+interface TableCenterProps {
+  declareToast: DeclareToast | null;
+  isPlaying: boolean;
+  isRoundEnd: boolean;
+  isDealing: boolean;
+  isBidding: boolean;
+  isBurying: boolean;
+  autoPaused: boolean;
+  /** 北家报主栏是否存在（存在时标题让位） */
+  hasNorthBidBar: boolean;
+  bidState: BidState;
+  trumpSuit: Suit | null;
+  levelRank: Rank;
+  bidSeconds: number;
+  flipping: boolean;
+  bankerIsAuto: boolean;
+  banker: PlayerPosition | null;
+  selectedCount: number;
+  playState: PlayState | null;
+  animatingCardIds: Set<string>;
+  levels: LevelBoard;
+  laps: LapBoard;
+  levelSettlement: LevelSettlement | null;
+  buriedCards: Card[];
+  /** 原始底牌（bottomRef.current）：翻底逐张展示用 */
+  bottom: Card[];
+  flipCount: number;
+  flipLog: Card[];
+  showFlipLog: boolean;
+  canUndo: boolean;
+  undoSteps: number;
+  undoTitle: string;
+  onUndo: () => void;
+  onResumeAuto: () => void;
+  onViewPlayLog: () => void;
+  onViewInitialHands?: () => void;
+  onNextRound: () => void;
+}
+
+export default function TableCenter({
+  declareToast,
+  isPlaying,
+  isRoundEnd,
+  isDealing,
+  isBidding,
+  isBurying,
+  autoPaused,
+  hasNorthBidBar,
+  bidState,
+  trumpSuit,
+  levelRank,
+  bidSeconds,
+  flipping,
+  bankerIsAuto,
+  banker,
+  selectedCount,
+  playState,
+  animatingCardIds,
+  levels,
+  laps,
+  levelSettlement,
+  buriedCards,
+  bottom,
+  flipCount,
+  flipLog,
+  showFlipLog,
+  canUndo,
+  undoSteps,
+  undoTitle,
+  onUndo,
+  onResumeAuto,
+  onViewPlayLog,
+  onViewInitialHands,
+  onNextRound,
+}: TableCenterProps) {
+  return (
+    <div className="table__center">
+      {/* 报主泡泡：有人亮主 / 反主时在桌面中央弹一下（不占布局、不打断发牌） */}
+      {declareToast && (
+        <div key={declareToast.seq} className="declare-bubble">
+          <span className="declare-bubble__who">
+            {POSITION_NAME_ZH[declareToast.player]}家
+          </span>
+          <span className="declare-bubble__action">
+            {declareToast.action}
+          </span>
+          <b
+            className={declareToast.suit === null
+              ? "declare-bubble__trump declare-bubble__trump--text"
+              : "declare-bubble__trump"}
+            style={cssVars({
+              "--trump-color": TRUMP_TEXT_COLORS[declareToast.suit ?? Suit.Joker],
+            })}
+          >
+            {declareToast.suit === null
+              ? (declareToast.strength === BidStrength.BigJokerPair
+                ? "无主·大王"
+                : "无主·小王")
+              : SUIT_SYMBOL[declareToast.suit]}
+          </b>
+          <span className="declare-bubble__count">
+            {declareToast.count} 张
+          </span>
+        </div>
+      )}
+
+      {/* 游戏标题（出牌阶段让位给出牌区；北家报主栏浮在手牌下方时会盖住标题，直接不渲染） */}
+      {!isPlaying && !isRoundEnd && !hasNorthBidBar && (
+        <>
+          <div className="game-title">
+            升级
+          </div>
+          <div className="game-subtitle">
+            拖拉机 · 80分
+          </div>
+        </>
+      )}
+
+      {/* 阶段提示：无边框（牌桌上方不再有框框）
+          出牌阶段的「托管已暂停」用浮层显示：不占布局，避免把下方按钮顶走 */}
+      {(isDealing || isBidding || isBurying || autoPaused) && (
+        <div className={isPlaying ? "phase-hint phase-hint--floating" : "phase-hint"}>
+          {isDealing && (
+            <div>
+              发牌中… 可抢亮
+              {bidState.current && (
+                <span className="phase-hint__inline">
+                  · 当前主牌：{trumpOfDeclaration(bidState.current)}
+                  （{POSITION_NAME_ZH[bidState.current.player]}）
+                </span>
+              )}
+            </div>
+          )}
+          {isBidding && (
+            <div>
+              {flipping
+                ? "翻底牌定主…"
+                : (
+                  <>
+                    叫主倒计时 <b className="phase-hint__gold">{bidSeconds}</b> 秒
+                    {bidState.current
+                      ? (
+                        <span className="phase-hint__detail">
+                          （当前 {POSITION_NAME_ZH[bidState.current.player]}家：
+                          {trumpOfDeclaration(bidState.current)}
+                          {" "}{bidState.current.suit === null
+                            ? ""
+                            : bidState.current.strength === BidStrength.Pair
+                              ? "反主"
+                              : "亮主"}）
+                        </span>
+                      )
+                      : (
+                        <span className="phase-hint__muted">暂无人亮主</span>
+                      )}
+                  </>
+                )}
+            </div>
+          )}
+          {isBurying && (
+            <div className="phase-hint__gold">
+              {bankerIsAuto
+                ? autoPaused
+                  ? "庄家托管（已暂停，点「继续托管」恢复）"
+                  : "庄家托管，自动埋底中…"
+                : `请选 ${BOTTOM_COUNT} 张埋入底牌（已选 ${selectedCount} 张）`}
+            </div>
+          )}
+          {autoPaused && (
+            <div className="phase-hint__gold">
+              ⏸ 已撤销 · 托管已暂停
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 出牌区（本墩四家出牌） */}
+      {isPlaying && playState && (
+        <TrickArea
+          state={playState}
+          trumpSuit={trumpSuit}
+          levelRank={levelRank}
+          animatingCardIds={animatingCardIds}
+        />
+      )}
+
+      {/* 本局结束 · 结算（含抠底与升级） */}
+      {isRoundEnd && playState && (
+        <RoundSettlement
+          trickCount={playState.tricks.length}
+          defendingPoints={playState.defendingPoints}
+          bankerPoints={playState.bankerPoints}
+          bottom={playState.bottom}
+          bottomCards={buriedCards}
+          banker={banker}
+          levels={levels}
+          laps={laps}
+          levelSettlement={levelSettlement}
+          onViewPlayLog={onViewPlayLog}
+          onViewInitialHands={onViewInitialHands}
+          onNextRound={onNextRound}
+        />
+      )}
+
+      {/* 翻底牌逐张展示 */}
+      {flipping && (
+        <div className="flip-strip">
+          {bottom.slice(0, flipCount).map(c => (
+            <CardComponent key={c.id} card={c} faceUp={true} small={true} />
+          ))}
+        </div>
+      )}
+
+      {/* 翻底记录（点击“翻底定主”展开） */}
+      {showFlipLog && flipLog.length > 0 && (
+        <div className="flip-strip flip-strip--log">
+          {flipLog.map(c => (
+            <CardComponent key={c.id} card={c} faceUp={true} small={true} />
+          ))}
+        </div>
+      )}
+
+      {/* 撤销 / 继续托管 / 查看底牌（查看底牌的按钮固定在这一行） */}
+      <div className="action-row">
+        <BottomReveal cards={buriedCards} />
+        <button
+          className="undo-button"
+          onClick={onUndo}
+          disabled={!canUndo}
+          title={undoTitle}
+        >
+          ↩ 撤销{canUndo ? `（${undoSteps}）` : ""}
+        </button>
+        {autoPaused && (
+          <button
+            className="resume-button"
+            onClick={onResumeAuto}
+            title="恢复托管：让 AI 继续自动埋底 / 出牌"
+          >
+            ▶ 继续托管
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,59 @@
+// ============================================================
+// 「自定义规则」只读说明弹窗（从 App.tsx 拆出）
+// ============================================================
+
+import { type Rank, RANK_NAME, type RuleOptions } from "../../core/types.ts";
+import ConfirmDialog from "../ConfirmDialog.tsx";
+
+interface RulesDialogProps {
+  open: boolean;
+  startLevel: Rank;
+  rules: RuleOptions;
+  onClose: () => void;
+}
+
+export default function RulesDialog({
+  open,
+  startLevel,
+  rules,
+  onClose,
+}: RulesDialogProps) {
+  return (
+    <ConfirmDialog
+      open={open}
+      title="自定义规则"
+      description={"以下选项可在「游戏 → 新的一局」中设置，此处仅作说明（只读）。"}
+      width={420}
+      confirmLabel="知道了"
+      hideCancel={true}
+      onConfirm={onClose}
+      onCancel={onClose}
+    >
+      <div className="rules-dialog__list">
+        {[{
+          name: "初始等级",
+          value: `打 ${RANK_NAME[startLevel]}`,
+          desc: "新开一局时南北与东西双方都从这个级牌开始打，可选 2 – A，默认打 2。"
+            + "只决定「新的一局」的起点，之后按升级结果继续。",
+        }, {
+          name: "允许反自己亮的主",
+          value: rules.allowSelfOverride ? "开启" : "关闭",
+          desc: "默认关闭：只能反别人亮的主。开启后可以用更强的报品压掉自己亮的主。"
+            + "同一报品内的补强（单张 → 对子、对子 → 对王）始终允许，不受此开关影响。",
+        }].map(item => (
+          <div key={item.name}>
+            <div className="rules-dialog__item-head">
+              <span className="rules-dialog__name">{item.name}</span>
+              <span className="rules-dialog__value">
+                {item.value}
+              </span>
+            </div>
+            <div className="rules-dialog__desc">
+              {item.desc}
+            </div>
+          </div>
+        ))}
+      </div>
+    </ConfirmDialog>
+  );
+}
