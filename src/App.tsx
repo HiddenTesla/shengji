@@ -78,7 +78,7 @@ import {
   truncateRecord,
   toJsonc,
 } from './core/playlog.ts';
-import { type ParsedGameState } from './core/state.ts';
+import { type ParsedGameState, buildStateSnapshot } from './core/state.ts';
 import PlayerHand from './components/PlayerHand.tsx';
 import OpponentHand from './components/OpponentHand.tsx';
 import PlayerModeButton from './components/PlayerModeButton.tsx';
@@ -322,8 +322,8 @@ function App() {
   const [confirmNewGame, setConfirmNewGame] = useState(false);
   /** 「重新发牌」确认框 */
   const [confirmRedeal, setConfirmRedeal] = useState(false);
-  /** 重新发牌：使用当前种子 / 指定种子（默认第一种） */
-  const [redealMode, setRedealMode] = useState<'current' | 'custom'>('current');
+  /** 重新发牌：随机种子 / 使用当前种子 / 指定种子 */
+  const [redealMode, setRedealMode] = useState<'random' | 'current' | 'custom'>('current');
   /** 重新发牌：「指定种子」的输入（字符串，便于编辑与校验） */
   const [redealSeedInput, setRedealSeedInput] = useState('');
   /** 「自定义规则」信息框（只读，说明「新的一局」里的可选规则） */
@@ -731,8 +731,12 @@ function App() {
   }
 
   function confirmRedealRound() {
-    const useCurrent = redealMode === 'current' && seedRef.current !== null;
     setConfirmRedeal(false);
+    if (redealMode === 'random') {
+      redealRound(randomSeed());
+      return;
+    }
+    const useCurrent = redealMode === 'current' && seedRef.current !== null;
     redealRound(useCurrent ? null : redealCustomSeed);
   }
 
@@ -1566,47 +1570,30 @@ function App() {
     const currentHands = dealtHands ?? EMPTY_HANDS;
     const isTrumpUndecided = phase === GamePhase.Dealing
       || phase === GamePhase.BiddingTrump;
-    const state = {
-      schemaVersion: 1,
+    // 导出全部使用 ASCII 键 / 值（方位代码、队伍代码、花色代码），导入端同时兼容旧中文格式
+    const state = buildStateSnapshot({
       phase,
-      levels: {
-        [TEAM_NAME_ZH[Team.NS]]: RANK_NAME[levels[Team.NS]],
-        [TEAM_NAME_ZH[Team.EW]]: RANK_NAME[levels[Team.EW]],
-      },
-      laps: {
-        [TEAM_NAME_ZH[Team.NS]]: laps[Team.NS],
-        [TEAM_NAME_ZH[Team.EW]]: laps[Team.EW],
-      },
-      banker: banker ? `${POSITION_NAME_ZH[banker]}家` : null,
-      trumpSuit: trumpSuit === null
-        ? (isTrumpUndecided ? '未定' : '无主')
-        : `${SUIT_SYMBOL[trumpSuit]}（${trumpSuit}）`,
-      score: {
-        defendingPoints: playState?.defendingPoints ?? 0,
-        bankerEscapePoints: playState?.bankerPoints ?? 0,
-      },
-      bottomCards: encodeCards(
-        cardIdMapRef.current,
-        buriedCards.length > 0 ? buriedCards : originalBottomRef.current,
-      ),
-      remainingHands: Object.fromEntries(ALL_POSITIONS.map(position => [
-        `${POSITION_NAME_ZH[position]}家`,
-        encodeCards(cardIdMapRef.current, currentHands[position]),
-      ])),
+      levels,
+      laps,
+      banker,
+      trumpSuit,
+      trumpDecided: !isTrumpUndecided,
+      defendingPoints: playState?.defendingPoints ?? 0,
+      bankerEscapePoints: playState?.bankerPoints ?? 0,
+      bottomCards: buriedCards.length > 0 ? buriedCards : originalBottomRef.current,
+      hands: currentHands,
       currentTrick: playState
         ? {
-            leader: `${POSITION_NAME_ZH[playState.trick.leadPlayer]}家`,
-            played: playState.trick.plays.map(play => ({
-              player: `${POSITION_NAME_ZH[play.player]}家`,
-              cards: encodeCards(cardIdMapRef.current, play.cards),
+            leader: playState.trick.leadPlayer,
+            plays: playState.trick.plays.map(play => ({
+              player: play.player,
+              cards: play.cards,
             })),
-            turn: playState.trick.complete
-              ? null
-              : `${POSITION_NAME_ZH[playState.turn]}家`,
+            turn: playState.trick.complete ? null : playState.turn,
           }
         : null,
-      cardIdFormat: '花色代码+牌面值#副本序号，例如 S5#0',
-    };
+      cardIdMap: cardIdMapRef.current,
+    });
     return format === 'jsonc'
       ? toJsonc(state)
       : `${JSON.stringify(state, null, 2)}\n`;
@@ -1705,6 +1692,15 @@ function App() {
   const southManual = playerModes[PlayerPosition.South] === PlayerMode.Manual;
   const showBar = southManual && (isDealing || (isBidding && !flipping));
   const barCanAct = !flipping && (isDealing || isBidding);
+
+  /** 被后来的声明盖过的报主记录（含被反主 / 被自己补强），按发生顺序 */
+  const earlierDeclarations = bidState.current
+    ? bidState.history.filter(decl => decl !== bidState.current)
+    : bidState.history;
+  /** 面板高度有限：只展示最近 4 条更早的记录（完整记录仍保留在 bidState.history） */
+  const shownEarlierDeclarations = earlierDeclarations.slice(-4);
+  const hiddenEarlierDeclarationCount =
+    earlierDeclarations.length - shownEarlierDeclarations.length;
 
   /** 报主栏（每家在各自位置）：该家为手动、发牌/叫主阶段（翻底时不可报）才显示 */
   function renderBiddingBar(position: PlayerPosition, vertical = false) {
@@ -1958,6 +1954,46 @@ function App() {
               )}
         </div>
 
+        {/* 已被反主 / 被补强覆盖的报主记录：整局保留（直到下一局重新发牌） */}
+        {shownEarlierDeclarations.length > 0 && (
+          <div className="level-panel__row level-panel__row--previous">
+            <span className="level-panel__label">
+              先前
+            </span>
+            <span className="level-panel__bid-history">
+              {hiddenEarlierDeclarationCount > 0 && (
+                <span className="level-panel__bid-sep">…</span>
+              )}
+              {shownEarlierDeclarations.map((decl, index) => (
+                <span
+                  key={`${decl.player}-${index}`}
+                  className="level-panel__bid-entry"
+                >
+                  {index > 0 && (
+                    <span className="level-panel__bid-sep">·</span>
+                  )}
+                  <span className="level-panel__bid-player">
+                    {POSITION_NAME_ZH[decl.player]}家
+                  </span>
+                  <b
+                    className={decl.suit === null
+                      ? 'level-panel__bid-suit level-panel__bid-suit--text'
+                      : 'level-panel__bid-suit'}
+                    style={cssVars({
+                      '--trump-color': TRUMP_TEXT_COLORS[decl.suit ?? Suit.Joker],
+                    })}
+                  >
+                    {trumpOfDeclaration(decl)}
+                  </b>
+                  <span className="level-panel__bid-count">
+                    {decl.cardIds.length} 张
+                  </span>
+                </span>
+              ))}
+            </span>
+          </div>
+        )}
+
         {/* 庄家 */}
         <div className="level-panel__row">
           <span className="level-panel__label">
@@ -2034,10 +2070,7 @@ function App() {
 
       {/* ---- 顶部：北家 ---- */}
       <div className="stage">
-        <div className={northBidBar
-          ? 'stage__line stage__line--with-bar'
-          : 'stage__line'}
-        >
+        <div className="stage__line">
         <OpponentHand
           position={PlayerPosition.North}
           cards={shownHands.N}
@@ -2058,8 +2091,13 @@ function App() {
             ? toggleCard
             : undefined}
         />
-        {northBidBar}
         </div>
+        {/* 北家报主栏：放在手牌下方（浮层，不占布局，与手牌张数无关） */}
+        {northBidBar && (
+          <div className="stage__under">
+            {northBidBar}
+          </div>
+        )}
         {/* 北家出牌栏：放在北家手牌下方（手牌翻开后很宽，没法并排） */}
         {northPlayBar && (
           <div className="stage__under">
@@ -2072,7 +2110,12 @@ function App() {
       <div className="table">
         {/* 西家 */}
         <div className="table__west">
-          <div className="side-line">
+          <div className={northBidBar && visibility.W
+            ? 'side-line side-line--below-bid'
+            : 'side-line'}
+          >
+          {/* 报主栏放在最外侧（牌桌左沿）：位置不随手牌宽窄变化 */}
+          {westBidBar}
           <OpponentHand
             position={PlayerPosition.West}
             cards={shownHands.W}
@@ -2093,7 +2136,7 @@ function App() {
               ? toggleCard
               : undefined}
           />
-          {westBidBar}          </div>
+          </div>
           {playingTurn === PlayerPosition.West && (
             <div className="table__west-playbar">
               {renderPlayBar(true)}
@@ -2132,8 +2175,8 @@ function App() {
             </div>
           )}
 
-          {/* 游戏标题（出牌阶段让位给出牌区） */}
-          {!isPlaying && !isRoundEnd && (
+          {/* 游戏标题（出牌阶段让位给出牌区；北家报主栏浮在手牌下方时会盖住标题，直接不渲染） */}
+          {!isPlaying && !isRoundEnd && !northBidBar && (
             <>
               <div className="game-title">
                 升级
@@ -2276,7 +2319,10 @@ function App() {
 
         {/* 东家 */}
         <div className="table__east">
-          <div className="side-line side-line--east">
+          <div className={northBidBar && visibility.E
+            ? 'side-line side-line--below-bid'
+            : 'side-line'}
+          >
           <OpponentHand
             position={PlayerPosition.East}
             cards={shownHands.E}
@@ -2400,6 +2446,7 @@ function App() {
         open={playLogOpen}
         mode={playLogMode}
         record={logRef.current}
+        banker={banker}
         serialize={serializeLog}
         onExport={exportLog}
         onClose={() => setPlayLogOpen(false)}
@@ -2528,7 +2575,7 @@ function App() {
         )}
       </ConfirmDialog>
 
-      {/* 重新发牌确认框：使用当前种子 / 指定种子 */}
+      {/* 重新发牌确认框：随机种子 / 使用当前种子 / 指定种子 */}
       <ConfirmDialog
         open={confirmRedeal}
         title="重新发牌？"
@@ -2545,6 +2592,19 @@ function App() {
           洗牌种子
         </div>
         <div className="rules-dialog__list rules-dialog__list--options">
+          <label className="option-radio">
+            <input
+              type="radio"
+              name="redeal-seed-mode"
+              className="option-radio__control"
+              checked={redealMode === 'random'}
+              onChange={() => setRedealMode('random')}
+            />
+            <span className="option-radio__text">
+              随机种子
+            </span>
+          </label>
+
           <label className={dealSeed === null ? 'option-radio option-radio--disabled' : 'option-radio'}>
             <input
               type="radio"

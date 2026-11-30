@@ -141,7 +141,20 @@
 }
 
 .log-trick__points {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: $color-green-bright;
+}
+
+/* 正负号单独放大加粗，让归属一眼可见（颜色由行内 style 继承） */
+.log-trick__points-sign {
+  display: inline-block;
+  margin: 0 1px;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  vertical-align: -1px;
+  text-shadow: 0 0 6px currentColor;
 }
 
 .log-trick__score {

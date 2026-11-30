@@ -22,6 +22,8 @@ import {
   Rank,
   RANK_NAME,
   Suit,
+  type Team,
+  teamOf,
 } from '../core/types.ts';
 import CardComponent from './CardComponent.tsx';
 
@@ -29,10 +31,58 @@ interface PlayLogDialogProps {
   open: boolean;
   mode: 'plays' | 'full';
   record: RoundRecord | null;
+  /** 本局庄家（用于判断每墩得分属于庄家方还是闲家） */
+  banker: PlayerPosition | null;
   /** 生成完整日志文本（默认 JSON） */
   serialize: (format: 'json' | 'jsonc') => string;
   onExport: (format: 'json' | 'jsonc') => void;
   onClose: () => void;
+}
+
+/** 每墩得分颜色的渐变区间（绝对值）：5 分 = 绿，80 分及以上 = 红 */
+const TRICK_POINT_COLOR_MIN = 5;
+const TRICK_POINT_COLOR_MAX = 80;
+
+interface TrickPointsDisplay {
+  /** 符号：闲家所得 = +，庄家方所得 = -，0 分 / 归属不明 = 无符号 */
+  sign: '+' | '-' | '';
+  text: string;
+  color: string;
+  title: string;
+}
+
+/**
+ * 每墩得分显示：
+ *   - **闲家**所得 → 「+」；**庄家方**所得 → 「-」
+ *   - 颜色按**绝对值**在 5..80 之间从绿到红渐变（HSL 色相 120° → 0°）
+ *   - 0 分用白色
+ */
+function trickPointsDisplay(
+  points: number,
+  winnerTeam: Team | undefined,
+  bankerTeam: Team | null,
+): TrickPointsDisplay {
+  if (points === 0) {
+    return { sign: '', text: '0', color: '#ffffff', title: '本墩 0 分' };
+  }
+  const abs = Math.abs(points);
+  const t = Math.min(
+    1,
+    Math.max(0, (abs - TRICK_POINT_COLOR_MIN)
+      / (TRICK_POINT_COLOR_MAX - TRICK_POINT_COLOR_MIN)),
+  );
+  const hue = Math.round(120 * (1 - t));
+  const color = `hsl(${hue}, 72%, 58%)`;
+  if (bankerTeam === null || winnerTeam === undefined) {
+    return { sign: '', text: String(abs), color, title: `本墩 ${abs} 分` };
+  }
+  const bankerScored = winnerTeam === bankerTeam;
+  return {
+    sign: bankerScored ? '-' : '+',
+    text: String(abs),
+    color,
+    title: bankerScored ? '庄家方得分' : '闲家得分',
+  };
 }
 
 /** 小号切换按钮（倒序/正序、JSON/JSONC 等）的类名 */
@@ -88,6 +138,7 @@ export default function PlayLogDialog({
   open,
   mode,
   record,
+  banker,
   serialize,
   onExport,
   onClose,
@@ -220,6 +271,8 @@ export default function PlayLogDialog({
     ? [...filteredTrickItems]
     : [...allTrickItems];
   if (order === 'desc') trickItems.reverse();
+  /** 庄家方（判断每墩得分归属） */
+  const bankerTeam = banker ? teamOf(banker) : null;
   const filteredPlayCount = filteredTrickItems.reduce(
     (count, item) => count + item.plays.length,
     0,
@@ -380,78 +433,91 @@ export default function PlayLogDialog({
                 </div>
               )}
 
-              {trickItems.map(({ trick, index, plays }) => (
-                <div
-                  key={index}
-                  className="log-trick"
-                >
-                  <div className="log-trick__header">
-                    <b className="log-trick__no">第 {index + 1} 墩</b>
-                    <span className="log-trick__meta">
-                      领出 {POSITION_NAME_ZH[trick.leadPlayer]}家
-                    </span>
-                    {trick.winner && (
+              {trickItems.map(({ trick, index, plays }) => {
+                const trickPoints = trick.points !== undefined
+                  ? trickPointsDisplay(trick.points, trick.winnerTeam, bankerTeam)
+                  : null;
+                return (
+                  <div
+                    key={index}
+                    className="log-trick"
+                  >
+                    <div className="log-trick__header">
+                      <b className="log-trick__no">第 {index + 1} 墩</b>
                       <span className="log-trick__meta">
-                        · 赢家 {POSITION_NAME_ZH[trick.winner]}家
+                        领出 {POSITION_NAME_ZH[trick.leadPlayer]}家
                       </span>
-                    )}
-                    {trick.points !== undefined && (
-                      <span className="log-trick__points">
-                        · {trick.points} 分
-                      </span>
-                    )}
-                    {trick.scoreAfter && (
-                      <span className="log-trick__score">
-                        闲 {trick.scoreAfter.defending} / 庄 {trick.scoreAfter.banker}
-                      </span>
-                    )}
-                  </div>
-
-                  {plays.map(({ play, matchingCardIds }) => (
-                    <div
-                      key={play.player}
-                      className="log-play"
-                    >
-                      <span className="log-play__player">
-                        {POSITION_NAME_ZH[play.player]}家
-                      </span>
-                      <div className="log-play__cards">
-                        {play.cards.map(id => (
-                          <span
-                            key={id}
-                            className={hasFilters
-                              && filterDisplayMode === 'highlight'
-                              ? matchingCardIds.has(id)
-                                ? 'log-play__card log-play__card--highlight'
-                                : 'log-play__card log-play__card--dimmed'
-                              : 'log-play__card'}
-                          >
-                            <CardComponent
-                              card={decodeCardId(id)}
-                              faceUp={true}
-                              small={true}
-                              scale={0.52}
-                            />
-                          </span>
-                        ))}
-                      </div>
-                      <span className="log-play__shape">
-                        {shapeLabel(play.shape, play.player === trick.leadPlayer)}
-                      </span>
-                      {play.shape.points !== undefined && (
-                        <span className="log-play__points">
-                          +{play.shape.points}
+                      {trick.winner && (
+                        <span className="log-trick__meta">
+                          · 赢家 {POSITION_NAME_ZH[trick.winner]}家
                         </span>
                       )}
-                      {play.throw && (
-                        <span className="log-play__throw">
-                          甩牌被拦 · 欲甩 {play.throw.attempted.length} 张
+                      {trickPoints && (
+                        <span
+                          className="log-trick__points"
+                          style={{ color: trickPoints.color }}
+                          title={trickPoints.title}
+                        >
+                          · {trickPoints.sign && (
+                            <b className="log-trick__points-sign">
+                              {trickPoints.sign}
+                            </b>
+                          )}{trickPoints.text} 分
+                        </span>
+                      )}
+                      {trick.scoreAfter && (
+                        <span className="log-trick__score">
+                          闲 {trick.scoreAfter.defending} / 庄 {trick.scoreAfter.banker}
                         </span>
                       )}
                     </div>
-                  ))}
-                </div>
-              ))}
+
+                    {plays.map(({ play, matchingCardIds }) => (
+                      <div
+                        key={play.player}
+                        className="log-play"
+                      >
+                        <span className="log-play__player">
+                          {POSITION_NAME_ZH[play.player]}家
+                        </span>
+                        <div className="log-play__cards">
+                          {play.cards.map(id => (
+                            <span
+                              key={id}
+                              className={hasFilters
+                                && filterDisplayMode === 'highlight'
+                                ? matchingCardIds.has(id)
+                                  ? 'log-play__card log-play__card--highlight'
+                                  : 'log-play__card log-play__card--dimmed'
+                                : 'log-play__card'}
+                            >
+                              <CardComponent
+                                card={decodeCardId(id)}
+                                faceUp={true}
+                                small={true}
+                                scale={0.52}
+                              />
+                            </span>
+                          ))}
+                        </div>
+                        <span className="log-play__shape">
+                          {shapeLabel(play.shape, play.player === trick.leadPlayer)}
+                        </span>
+                        {play.shape.points !== undefined && (
+                          <span className="log-play__points">
+                            +{play.shape.points}
+                          </span>
+                        )}
+                        {play.throw && (
+                          <span className="log-play__throw">
+                            甩牌被拦 · 欲甩 {play.throw.attempted.length} 张
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
           </>
         ) : (
