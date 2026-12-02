@@ -187,11 +187,23 @@ export function sortPlayedDesc(
     return b[1].top - a[1].top;
   });
 
-  return ordered.flatMap(([, group]) =>
-    [...group.cards].sort(
-      (a, b) => slotOf(b, trumpSuit, levelRank) - slotOf(a, trumpSuit, levelRank),
-    ),
-  );
+  return ordered.flatMap(([, group]) => {
+    // 组内再按「花色 + 点数」聚拢：同槽位的牌（如无主时四门级牌都是槽位 0）
+    // 如果只按槽位排，两对同点不同花的牌会按出牌先后穿插（黑桃2、梅花2、黑桃2）。
+    // 先出现的花色 / 点数保持靠前（sort 是稳定排序）。
+    const byType = new Map<string, Card[]>();
+    for (const card of group.cards) {
+      const key = `${card.suit}-${card.rank}`;
+      const sameType = byType.get(key);
+      if (sameType) sameType.push(card);
+      else byType.set(key, [card]);
+    }
+    return [...byType.values()]
+      .sort((a, b) => (
+        slotOf(b[0], trumpSuit, levelRank) - slotOf(a[0], trumpSuit, levelRank)
+      ))
+      .flat();
+  });
 }
 
 // ------------------------------------------------------------

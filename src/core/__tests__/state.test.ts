@@ -207,6 +207,29 @@ it("keeps card-id arrays on a single line in the exported text", () => {
   expectEqual(parseGameState(jsonc).hands[PlayerPosition.South].length, 8);
 });
 
+it("imports plays in display order (same-type cards stay together)", () => {
+  const parsed = parseGameState(JSON.stringify({
+    ...EMPTY_TRICK_STATE,
+    trumpSuit: 'none',
+    bottomCards: [
+      'D5#0', 'D6#0', 'D7#0', 'D8#0', 'D9#0', 'D10#0', 'D11#0', 'D12#0',
+    ],
+    currentTrick: {
+      leader: '东家',
+      played: [
+        // 无主：S2 与 C2 都是主牌门、同槽位；三张按原始顺序会穿插
+        { player: '东家', cards: ['S2#0', 'C2#0', 'S2#1'] },
+        { player: '北家', cards: ['H5#0', 'H6#0', 'H7#0'] },
+      ],
+      turn: '西家',
+    },
+  }));
+  expectEqual(
+    parsed.playState.trick.plays[0].cards.map(card => card.id),
+    ['S2#0', 'S2#1', 'C2#0'],
+  );
+});
+
 it("puts the comment field first and ignores it on import", () => {
   const comment = "AI 误用对小王毙 · \"quoted\" / 斜杠";
   const snapshot = buildStateSnapshot(exportInput({ comment }));

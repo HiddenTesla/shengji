@@ -15,7 +15,7 @@ import {
   teamOf,
 } from './types.ts';
 import { type LapBoard, type LevelBoard } from './rank.ts';
-import { analyzeShape } from './hand.ts';
+import { analyzeShape, sortPlayedDesc } from './hand.ts';
 import { encodeCards } from './playlog.ts';
 import {
   type Hands,
@@ -278,7 +278,12 @@ export function parseGameState(text: string): ParsedGameState {
     .map((value, index): PlayedCards => {
       const path = `currentTrick.played[${index}]`;
       const play = objectValue(value, path);
-      const cards = cardsValue(play.cards, `${path}.cards`);
+      // 与 applyPlay 一致：导入的出牌也按「展示顺序」规范化（同门聚拢、从大到小）
+      const cards = sortPlayedDesc(
+        cardsValue(play.cards, `${path}.cards`),
+        trumpSuit,
+        levelRank,
+      );
       if (cards.length === 0) throw new Error(`${path}.cards 不能为空`);
       return {
         player: positionValue(play.player, `${path}.player`),
