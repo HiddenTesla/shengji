@@ -1,4 +1,9 @@
-import { buildStateSnapshot, parseGameState, type ExportStateInput } from '../state.ts';
+import {
+  buildStateSnapshot,
+  parseGameState,
+  serializeStateSnapshot,
+  type ExportStateInput,
+} from '../state.ts';
 import { expectEqual, expectTrue, it } from './harness.ts';
 import { GamePhase, PlayerPosition, Rank, Suit, Team, type Card } from '../types.ts';
 
@@ -125,6 +130,7 @@ function exportInput(overrides: Partial<ExportStateInput> = {}): ExportStateInpu
 it('exports an ASCII-only snapshot that can be imported again', () => {
   const text = JSON.stringify(buildStateSnapshot(exportInput()), null, 2);
   expectTrue(/^[\x20-\x7e\r\n\t]*$/.test(text), '导出的 JSON 只含 ASCII 字符');
+  expectTrue(text.startsWith('{\n  "comment": "",'), 'comment 字段在最前（默认为空）');
 
   const parsed = parseGameState(text);
   expectEqual(parsed.banker, 'S');
@@ -175,4 +181,49 @@ it('rejects undecided trump with a clear message', () => {
     })),
     '未定',
   );
+});
+
+it("keeps card-id arrays on a single line in the exported text", () => {
+  const handIds = ["C3#0", "C4#0", "C5#0", "C6#0", "C7#0", "C8#0", "C9#0", "C10#0"];
+  const snapshot = buildStateSnapshot(exportInput({
+    hands: {
+      [PlayerPosition.East]: [],
+      [PlayerPosition.North]: [],
+      [PlayerPosition.West]: [],
+      [PlayerPosition.South]: handIds.map(card),
+    },
+  }));
+  const bottomInline = `["S2#0", "S3#0", "S4#0", "S5#0", "H2#0", "H3#0", "C2#0", "D2#0"]`;
+  const handInline = `["C3#0", "C4#0", "C5#0", "C6#0", "C7#0", "C8#0", "C9#0", "C10#0"]`;
+
+  const json = serializeStateSnapshot(snapshot, "json");
+  expectTrue(json.includes(`"S": ${handInline}`), "remainingHands 的牌在一行内");
+  expectTrue(json.includes(`"bottomCards": ${bottomInline}`), "bottomCards 在一行内");
+  expectEqual(parseGameState(json).hands[PlayerPosition.South].length, 8);
+
+  const jsonc = serializeStateSnapshot(snapshot, "jsonc");
+  expectTrue(jsonc.includes(`"S": ${handInline}`), "JSONC 的牌列表同样单行");
+  expectTrue(jsonc.includes(`"bottomCards": ${bottomInline},\n`), "JSONC 补尾逗号");
+  expectEqual(parseGameState(jsonc).hands[PlayerPosition.South].length, 8);
+});
+
+it("puts the comment field first and ignores it on import", () => {
+  const comment = "AI 误用对小王毙 · \"quoted\" / 斜杠";
+  const snapshot = buildStateSnapshot(exportInput({ comment }));
+  expectEqual(Object.keys(snapshot)[0], "comment");
+  expectEqual(snapshot.comment, comment);
+
+  const json = serializeStateSnapshot(snapshot, "json");
+  expectTrue(
+    json.startsWith(`{\n  "comment": ${JSON.stringify(comment)},\n`),
+    "JSON 里 comment 在最前",
+  );
+  expectEqual(parseGameState(json).banker, "S");
+
+  const jsonc = serializeStateSnapshot(snapshot, "jsonc");
+  expectTrue(
+    jsonc.startsWith(`{\n  "comment": ${JSON.stringify(comment)},\n`),
+    "JSONC 里 comment 也在最前",
+  );
+  expectEqual(parseGameState(jsonc).banker, "S");
 });

@@ -377,6 +377,8 @@ export interface ExportTrick {
 }
 
 export interface ExportStateInput {
+  /** 自由文本注释（写在导出文本最前，导入时完全忽略） */
+  comment?: string;
   phase: GamePhase;
   levels: LevelBoard;
   laps: LapBoard;
@@ -401,6 +403,8 @@ export interface ExportStateInput {
  * - `trumpSuit` 是 `S` / `H` / `C` / `D`、`none`（无主）或 `undecided`（未定）；
  * - 卡牌 ID 形如 `S5#0`。
  *
+ * 第一个字段 `comment` 是自由文本说明（用户可写任意内容），`parseGameState` 完全忽略它。
+ *
  * 导入端 `parseGameState` 同时兼容这种格式和旧的中文键格式。
  */
 export function buildStateSnapshot(
@@ -410,6 +414,7 @@ export function buildStateSnapshot(
     ? input.trumpSuit
     : input.trumpDecided ? 'none' : 'undecided';
   return {
+    comment: input.comment ?? '',
     schemaVersion: 1,
     phase: input.phase,
     levels: {
@@ -443,4 +448,52 @@ export function buildStateSnapshot(
       : null,
     cardIdFormat: 'suit code + rank#copy, e.g. S5#0',
   };
+}
+
+/** JSON 标量（字符串 / 数字 / 布尔 / null） */
+function isJsonScalar(value: unknown): boolean {
+  return value === null
+    || typeof value === "string"
+    || typeof value === "number"
+    || typeof value === "boolean";
+}
+
+/**
+ * 缩进 2 的 JSON 输出，但**纯标量数组压成一行**（如 `remainingHands` 的卡牌 ID 列表），
+ * 避免每张牌各占一行。`jsonc` 时给多行对象 / 多行数组补尾逗号（与 `playlog.ts::toJsonc` 一致）。
+ */
+function formatJsonValue(value: unknown, indent: string, jsonc: boolean): string {
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "[]";
+    if (value.every(isJsonScalar)) {
+      return `[${value.map(item => JSON.stringify(item)).join(", ")}]`;
+    }
+    const inner = `${indent}  `;
+    const lines = value.map(item => `${inner}${formatJsonValue(item, inner, jsonc)}`);
+    if (jsonc) lines[lines.length - 1] += ",";
+    return `[\n${lines.join(",\n")}\n${indent}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return "{}";
+    const inner = `${indent}  `;
+    const lines = entries.map(([key, item]) => (
+      `${inner}${JSON.stringify(key)}: ${formatJsonValue(item, inner, jsonc)}`
+    ));
+    if (jsonc) lines[lines.length - 1] += ",";
+    return `{\n${lines.join(",\n")}\n${indent}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/**
+ * 局面快照 → 导出文本（JSON / JSONC）。
+ * 与 `JSON.stringify(snapshot, null, 2)` 唯一的差别是**纯标量数组保持单行**，
+ * 这样 `remainingHands` / `bottomCards` / `currentTrick.played[].cards` 里的牌不会一张一行。
+ */
+export function serializeStateSnapshot(
+  snapshot: Record<string, unknown>,
+  format: "json" | "jsonc",
+): string {
+  return `${formatJsonValue(snapshot, "", format === "jsonc")}\n`;
 }

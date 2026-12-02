@@ -7,7 +7,7 @@
 // 样式：src/styles/components/_play-log-dialog.scss（BEM）
 // ============================================================
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type PlayRecord,
   type RoundRecord,
@@ -151,20 +151,44 @@ export default function PlayLogDialog({
   /** 复制成功提示（短暂显示「已复制」） */
   const [copied, setCopied] = useState(false);
   const [playerFilter, setPlayerFilter] = useState<PlayerRecordFilter>('all');
+  /** 赢家筛选（多选；空集 = 不限） */
+  const [winnerFilter, setWinnerFilter] = useState<Set<PlayerPosition>>(
+    () => new Set(),
+  );
   const [doorFilter, setDoorFilter] = useState<Door | 'all'>('all');
   const [scoreFilter, setScoreFilter] = useState<ScoreFilter>('any');
   const [rankFilter, setRankFilter] = useState<Rank | ''>('');
   const [rankComparison, setRankComparison] = useState<RankComparison | ''>('');
   const [filterDisplayMode, setFilterDisplayMode] = useState<FilterDisplayMode>('filter');
+  /** 赢家多选下拉是否展开 */
+  const [winnerMenuOpen, setWinnerMenuOpen] = useState(false);
+  const winnerDropdownRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      // 下拉展开时 Esc 只关下拉
+      if (winnerMenuOpen) {
+        setWinnerMenuOpen(false);
+        return;
+      }
+      onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, winnerMenuOpen]);
+
+  // 点击下拉外部 / 其它筛选控件时收起
+  useEffect(() => {
+    if (!winnerMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (winnerDropdownRef.current?.contains(event.target as Node)) return;
+      setWinnerMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [winnerMenuOpen]);
 
   // 每次打开都回到默认视图：对局中 = 图形记录，结算 = JSON 文本
   useEffect(() => {
@@ -172,6 +196,8 @@ export default function PlayLogDialog({
     setShowJson(mode === 'full');
     setCopied(false);
     setPlayerFilter('all');
+    setWinnerFilter(new Set());
+    setWinnerMenuOpen(false);
     setDoorFilter('all');
     setScoreFilter('any');
     setRankFilter('');
@@ -266,22 +292,55 @@ export default function PlayLogDialog({
     }))
     .filter(item => item.plays.length > 0);
 
+  // 赢家筛选是「墩」级别的：空集 = 不限；否则只看赢家属于所选方位的墩
+  const winnerFilterActive = winnerFilter.size > 0;
+  const winnerTrickItems = winnerFilterActive
+    ? allTrickItems.filter(item => (
+        item.trick.winner !== undefined && winnerFilter.has(item.trick.winner)
+      ))
+    : allTrickItems;
+  const filteredWinnerTrickItems = winnerFilterActive
+    ? filteredTrickItems.filter(item => (
+        item.trick.winner !== undefined && winnerFilter.has(item.trick.winner)
+      ))
+    : filteredTrickItems;
+
   // 只反转「墩」的顺序；墩内仍按出牌顺序（领出 → 跟出）
+  // 「筛选」= 只留匹配的墩与出牌；「高亮」= 保留墩（仍应用赢家筛选），牌面做高亮/淡化
   const trickItems = filterDisplayMode === 'filter'
-    ? [...filteredTrickItems]
-    : [...allTrickItems];
+    ? [...filteredWinnerTrickItems]
+    : filterDisplayMode === 'highlight'
+      ? [...winnerTrickItems]
+      : [...allTrickItems];
   if (order === 'desc') trickItems.reverse();
   /** 庄家方（判断每墩得分归属） */
   const bankerTeam = banker ? teamOf(banker) : null;
-  const filteredPlayCount = filteredTrickItems.reduce(
+  const filteredPlayCount = filteredWinnerTrickItems.reduce(
     (count, item) => count + item.plays.length,
     0,
   );
   const hasFilters = playerFilter !== 'all'
+    || winnerFilterActive
     || doorFilter !== 'all'
     || scoreFilter !== 'any'
     || rankFilter !== ''
     || rankComparison !== '';
+
+  /** 勾选 / 取消某个赢家方位 */
+  const toggleWinner = (position: PlayerPosition) => {
+    setWinnerFilter(prev => {
+      const next = new Set(prev);
+      if (next.has(position)) next.delete(position);
+      else next.add(position);
+      return next;
+    });
+  };
+
+  /** 下拉按钮上的已选摘要（如「东家/南家」） */
+  const winnerSummary = Object.entries(POSITION_NAME_ZH)
+    .filter(([position]) => winnerFilter.has(position as PlayerPosition))
+    .map(([, name]) => `${name}家`)
+    .join('/');
 
   return (
     <div className="log-overlay" onClick={onClose}>
@@ -300,9 +359,9 @@ export default function PlayLogDialog({
             <span className="log-panel__count">
               {hasFilters
                 ? filterDisplayMode === 'highlight'
-                  ? `共 ${allTrickItems.length} 墩 · 高亮 ${filteredPlayCount} 手`
+                  ? `共 ${trickItems.length} 墩 · 高亮 ${filteredPlayCount} 手`
                   : filterDisplayMode === 'filter'
-                    ? `匹配 ${filteredTrickItems.length} 墩 · ${filteredPlayCount} 手`
+                    ? `匹配 ${trickItems.length} 墩 · ${filteredPlayCount} 手`
                     : `共 ${allTrickItems.length} 墩 · 未应用筛选`
                 : `共 ${record.tricks.length} 墩`}
             </span>
@@ -327,6 +386,55 @@ export default function PlayLogDialog({
                   ))}
                 </select>
               </label>
+              <div className="log-filters__control log-filters__winners">
+                <span>赢家</span>
+                <div className="log-filters__dropdown" ref={winnerDropdownRef}>
+                  <button
+                    type="button"
+                    className={winnerMenuOpen
+                      ? 'log-filters__dropdown-trigger log-filters__dropdown-trigger--open'
+                      : 'log-filters__dropdown-trigger'}
+                    aria-haspopup="true"
+                    aria-expanded={winnerMenuOpen}
+                    title={winnerFilterActive ? winnerSummary : '不限赢家'}
+                    onClick={() => setWinnerMenuOpen(prev => !prev)}
+                  >
+                    <span className="log-filters__dropdown-value">
+                      {winnerFilterActive ? winnerSummary : '全部'}
+                    </span>
+                    <span className="log-filters__dropdown-caret">▾</span>
+                  </button>
+                  {winnerMenuOpen && (
+                    <div
+                      className="log-filters__dropdown-menu"
+                      role="group"
+                      aria-label="赢家筛选"
+                    >
+                      {Object.entries(POSITION_NAME_ZH).map(([position, name]) => {
+                        const pos = position as PlayerPosition;
+                        return (
+                          <label key={pos} className="log-filters__menu-item">
+                            <input
+                              type="checkbox"
+                              checked={winnerFilter.has(pos)}
+                              onChange={() => toggleWinner(pos)}
+                            />
+                            {name}家
+                          </label>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        className="log-filters__menu-item log-filters__menu-item--clear"
+                        disabled={!winnerFilterActive}
+                        onClick={() => setWinnerFilter(new Set())}
+                      >
+                        清除选择
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
               <label className="log-filters__control">
                 <span>门</span>
                 <select
@@ -390,6 +498,7 @@ export default function PlayLogDialog({
                   className="log-panel__chip"
                   onClick={() => {
                     setPlayerFilter('all');
+                    setWinnerFilter(new Set());
                     setDoorFilter('all');
                     setScoreFilter('any');
                     setRankFilter('');
