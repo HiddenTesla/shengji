@@ -97,6 +97,25 @@
   }
 }
 
+/* 该门还剩几张（门内各格子剩余之和） */
+.tracker__suit-count {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.55);
+
+  /* 剩 2 张 / 剩 1 张：与格子里的强调色一致 */
+  &--full {
+    color: $color-green-bright;
+  }
+
+  &--last {
+    color: #ffb74d;
+  }
+}
+
 .tracker-cell {
   display: flex;
   flex: 0 0 46px;
@@ -146,6 +165,11 @@
 
 .tracker-cell--gone .tracker-cell__remain {
   color: rgba(255, 255, 255, 0.5);
+}
+
+/* 只剩最后一张：橙色提醒（剩 2 张仍是绿色） */
+.tracker-cell--last .tracker-cell__remain {
+  color: #ffb74d;
 }
 
 .tracker-cell__played {

@@ -197,6 +197,13 @@ export default function CardTrackerDialog({
   const remaining = TOTAL_CARDS - totalPlayed - seatHandSize;
   const seatName = seat === 'referee' ? '裁判' : `${POSITION_NAME_ZH[seat]}家`;
 
+  /** 该门还剩几张是看不到的（= 门内各格子剩余之和） */
+  const remainingInGroup = (group: TrackerGroup) =>
+    group.cards.reduce((sum, card) => sum + unseenOf(card.suit, card.rank), 0);
+  /** 剩余 1 / 2 张的强调类名（1 = 橙色，2 = 绿色） */
+  const remainModifier = (count: number) =>
+    count === 1 ? ' --last' : count === 2 ? ' --full' : '';
+
   return (
     <ConfirmDialog
       open={open}
@@ -240,35 +247,44 @@ export default function CardTrackerDialog({
         </div>
 
         {/* 按门分组的行（主牌门在前） */}
-        {groups.map(group => (
-          <div key={group.key} className="tracker__row">
-            <div
-              className="tracker__suit"
-              style={cssVars({ '--suit-color': group.color })}
-            >
-              <span className={group.badge
-                ? 'tracker__suit-symbol'
-                : 'tracker__group-label'}
+        {groups.map(group => {
+          const groupRemain = remainingInGroup(group);
+          return (
+            <div key={group.key} className="tracker__row">
+              <div
+                className="tracker__suit"
+                style={cssVars({ '--suit-color': group.color })}
               >
-                {group.label}
-              </span>
-              {group.badge && (
-                <span className="tracker__trump tracker__trump--on">主</span>
-              )}
+                <span className={group.badge
+                  ? 'tracker__suit-symbol'
+                  : 'tracker__group-label'}
+                >
+                  {group.label}
+                </span>
+                {group.badge && (
+                  <span className="tracker__trump tracker__trump--on">主</span>
+                )}
+                <span
+                  className={`tracker__suit-count${remainModifier(groupRemain)}`}
+                  title={`该门还剩 ${groupRemain} 张`}
+                >
+                  剩 {groupRemain}
+                </span>
+              </div>
+              {group.cards.map(({ suit, rank, showSuit }) => (
+                <TrackerCell
+                  key={cardKey(suit, rank)}
+                  suit={suit}
+                  rank={rank}
+                  showSuit={showSuit === true}
+                  played={playedOf(suit, rank)}
+                  unseen={unseenOf(suit, rank)}
+                  isLevel={rank === levelRank}
+                />
+              ))}
             </div>
-            {group.cards.map(({ suit, rank, showSuit }) => (
-              <TrackerCell
-                key={cardKey(suit, rank)}
-                suit={suit}
-                rank={rank}
-                showSuit={showSuit === true}
-                played={playedOf(suit, rank)}
-                unseen={unseenOf(suit, rank)}
-                isLevel={rank === levelRank}
-              />
-            ))}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </ConfirmDialog>
   );
@@ -299,6 +315,7 @@ function TrackerCell({
     'tracker-cell',
     isLevel ? 'tracker-cell--level' : '',
     unseen === 0 ? 'tracker-cell--gone' : '',
+    unseen === 1 ? 'tracker-cell--last' : '',
   ].filter(Boolean).join(' ');
 
   return (
