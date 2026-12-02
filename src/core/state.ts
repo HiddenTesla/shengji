@@ -377,6 +377,8 @@ export interface ExportTrick {
 }
 
 export interface ExportStateInput {
+  /** 自由文本注释（写在导出文本最前，导入时完全忽略） */
+  comment?: string;
   phase: GamePhase;
   levels: LevelBoard;
   laps: LapBoard;
@@ -401,6 +403,8 @@ export interface ExportStateInput {
  * - `trumpSuit` 是 `S` / `H` / `C` / `D`、`none`（无主）或 `undecided`（未定）；
  * - 卡牌 ID 形如 `S5#0`。
  *
+ * 第一个字段 `comment` 是自由文本说明（用户可写任意内容），`parseGameState` 完全忽略它。
+ *
  * 导入端 `parseGameState` 同时兼容这种格式和旧的中文键格式。
  */
 export function buildStateSnapshot(
@@ -410,6 +414,7 @@ export function buildStateSnapshot(
     ? input.trumpSuit
     : input.trumpDecided ? 'none' : 'undecided';
   return {
+    comment: input.comment ?? '',
     schemaVersion: 1,
     phase: input.phase,
     levels: {

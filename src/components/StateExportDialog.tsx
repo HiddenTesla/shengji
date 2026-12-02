@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 
 interface StateExportDialogProps {
   open: boolean;
-  serialize: (format: 'json' | 'jsonc') => string;
-  onExport: (format: 'json' | 'jsonc') => void;
+  serialize: (format: 'json' | 'jsonc', comment: string) => string;
+  onExport: (format: 'json' | 'jsonc', comment: string) => void;
   onClose: () => void;
 }
 
@@ -19,12 +19,15 @@ export default function StateExportDialog({
 }: StateExportDialogProps) {
   const [format, setFormat] = useState<'json' | 'jsonc'>('json');
   const [copyStatus, setCopyStatus] = useState('');
-  const text = open ? serialize(format) : '';
+  /** 导出文本最前面的自由注释（导入时被忽略） */
+  const [comment, setComment] = useState('');
+  const text = open ? serialize(format, comment) : '';
 
   useEffect(() => {
     if (!open) return;
     setFormat('json');
     setCopyStatus('');
+    setComment('');
   }, [open]);
 
   useEffect(() => {
@@ -81,6 +84,20 @@ export default function StateExportDialog({
           </button>
         </div>
 
+        <label className="state-export__comment">
+          <span>注释</span>
+          <input
+            type="text"
+            value={comment}
+            spellCheck={false}
+            placeholder="可选，写在导出文本最前面的 comment 字段里（导入时忽略）"
+            onChange={event => {
+              setComment(event.target.value);
+              setCopyStatus('');
+            }}
+          />
+        </label>
+
         <pre className="log-text">{text}</pre>
 
         <div className="log-panel__footer">
@@ -107,7 +124,7 @@ export default function StateExportDialog({
             📋 复制到剪贴板
           </button>
           <button
-            onClick={() => onExport(format)}
+            onClick={() => onExport(format, comment)}
             className="log-panel__button log-panel__button--primary"
           >
             ⬇ 导出 {format.toUpperCase()}

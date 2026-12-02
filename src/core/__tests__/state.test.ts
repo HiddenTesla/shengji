@@ -130,6 +130,7 @@ function exportInput(overrides: Partial<ExportStateInput> = {}): ExportStateInpu
 it('exports an ASCII-only snapshot that can be imported again', () => {
   const text = JSON.stringify(buildStateSnapshot(exportInput()), null, 2);
   expectTrue(/^[\x20-\x7e\r\n\t]*$/.test(text), '导出的 JSON 只含 ASCII 字符');
+  expectTrue(text.startsWith('{\n  "comment": "",'), 'comment 字段在最前（默认为空）');
 
   const parsed = parseGameState(text);
   expectEqual(parsed.banker, 'S');
@@ -204,4 +205,25 @@ it("keeps card-id arrays on a single line in the exported text", () => {
   expectTrue(jsonc.includes(`"S": ${handInline}`), "JSONC 的牌列表同样单行");
   expectTrue(jsonc.includes(`"bottomCards": ${bottomInline},\n`), "JSONC 补尾逗号");
   expectEqual(parseGameState(jsonc).hands[PlayerPosition.South].length, 8);
+});
+
+it("puts the comment field first and ignores it on import", () => {
+  const comment = "AI 误用对小王毙 · \"quoted\" / 斜杠";
+  const snapshot = buildStateSnapshot(exportInput({ comment }));
+  expectEqual(Object.keys(snapshot)[0], "comment");
+  expectEqual(snapshot.comment, comment);
+
+  const json = serializeStateSnapshot(snapshot, "json");
+  expectTrue(
+    json.startsWith(`{\n  "comment": ${JSON.stringify(comment)},\n`),
+    "JSON 里 comment 在最前",
+  );
+  expectEqual(parseGameState(json).banker, "S");
+
+  const jsonc = serializeStateSnapshot(snapshot, "jsonc");
+  expectTrue(
+    jsonc.startsWith(`{\n  "comment": ${JSON.stringify(comment)},\n`),
+    "JSONC 里 comment 也在最前",
+  );
+  expectEqual(parseGameState(jsonc).banker, "S");
 });

@@ -1249,7 +1249,7 @@ function App() {
     setPlayLogOpen(true);
   }
 
-  function serializeState(format: "json" | "jsonc"): string {
+  function serializeState(format: "json" | "jsonc", comment = ""): string {
     const dealtHands = phase === GamePhase.Dealing
       ? fullHandsRef.current
       : hands ?? fullHandsRef.current;
@@ -1258,6 +1258,7 @@ function App() {
       || phase === GamePhase.BiddingTrump;
     // 导出全部使用 ASCII 键 / 值（方位代码、队伍代码、花色代码），导入端同时兼容旧中文格式
     const state = buildStateSnapshot({
+      comment,
       phase,
       levels,
       laps,
@@ -1356,8 +1357,8 @@ function App() {
     setConfirmStateImport(false);
   }
 
-  function exportState(format: "json" | "jsonc") {
-    const blob = new Blob([serializeState(format)], {
+  function exportState(format: "json" | "jsonc", comment = "") {
+    const blob = new Blob([serializeState(format, comment)], {
       type: "application/json;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);

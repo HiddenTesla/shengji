@@ -390,6 +390,35 @@
   color: rgba(255, 255, 255, 0.62);
 }
 
+/* 导出局面的「注释」输入（写进导出文本的 comment 字段，导入时忽略） */
+.state-export__comment {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.65);
+
+  span {
+    flex-shrink: 0;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 8px;
+    font: inherit;
+    color: rgba(255, 255, 255, 0.9);
+    background: #26332c;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+
+    &::placeholder {
+      color: rgba(255, 255, 255, 0.35);
+    }
+  }
+}
+
 .state-import__text {
   width: 100%;
   min-height: 250px;
