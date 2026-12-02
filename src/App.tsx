@@ -63,9 +63,12 @@ import {
   encodeCards,
   serializePlayLog,
   truncateRecord,
-  toJsonc,
 } from "./core/playlog.ts";
-import { type ParsedGameState, buildStateSnapshot } from "./core/state.ts";
+import {
+  type ParsedGameState,
+  buildStateSnapshot,
+  serializeStateSnapshot,
+} from "./core/state.ts";
 import OpponentHand from "./components/OpponentHand.tsx";
 import MenuBar from "./components/MenuBar.tsx";
 import ConfirmDialog from "./components/ConfirmDialog.tsx";
@@ -1277,9 +1280,7 @@ function App() {
         : null,
       cardIdMap: cardIdMapRef.current,
     });
-    return format === "jsonc"
-      ? toJsonc(state)
-      : `${JSON.stringify(state, null, 2)}\n`;
+    return serializeStateSnapshot(state, format);
   }
 
   function applyImportedState(state: ParsedGameState) {
