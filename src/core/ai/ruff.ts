@@ -4,7 +4,7 @@
 import { doorOf, slotOf, type HandShape } from "../hand.ts";
 import { Rank, Suit, pointValue, type Card } from "../types.ts";
 import { cardCost, hasConsecutivePairRun, leadPairUnits } from "./common.ts";
-import { LEVEL_TRUMP_HOLD_COST, LEVEL_TRUMP_POINT_RELIEF } from "./constants.ts";
+import { JOKER_TRUMP_HOLD_COST, LEVEL_TRUMP_HOLD_COST, LEVEL_TRUMP_POINT_RELIEF } from "./constants.ts";
 /**
  * 判断某家能否用主牌毙掉这手副牌领出（只判断合法性与形态，不比较大小）。
  * 注意：补牌本身不限牌型，但「想大出」必须用同型主牌：
@@ -58,6 +58,10 @@ export function overRuffFillCost(
   levelRank: Rank,
 ): number {
   const slot = slotOf(card, trumpSuit, levelRank);
+  // 王的次序本来就高于级牌，必须排在级牌之后才动（见 JOKER_TRUMP_HOLD_COST）
+  if (card.rank === Rank.SmallJoker || card.rank === Rank.BigJoker) {
+    return slot + JOKER_TRUMP_HOLD_COST;
+  }
   if (card.rank === levelRank) {
     const levelCost = slot + LEVEL_TRUMP_HOLD_COST;
     if (levelRank === Rank.Ten || levelRank === Rank.King) {

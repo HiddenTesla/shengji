@@ -1,0 +1,122 @@
+// AI regression position 001: over-ruff with the pair of small jokers.
+//
+// Setup: clubs are trump, level rank is 2, banker is South.
+// East leads a spade throw SK SQ SQ (1 pair), North follows S8 S7 S6,
+// West discards HQ DJ S10, South is void in spades with 13 cards that
+// include a pair of small jokers, a pair of level cards (D2 D2) and the
+// big joker. The trick is worth 20 points (SK and S10).
+// Expected: South ruffs with the pair of level cards (D2 D2) plus C3,
+// and keeps the pair of small jokers.
+{
+  "comment": "Symptom: East threw SK SQ SQ (a 20-point trick) and South, void in spades, ruffed with the pair of small jokers instead of the cheaper pair of level cards (D2 D2) plus C3. Cause: overRuffFillCost charged level cards +8 but gave jokers no hold cost, so a small joker (slot 14) looked cheaper than a non-trump-suit level card (slot 12 + 8 = 20); the cheapest-over-ruff helper also returned only one candidate. Fixed by JOKER_TRUMP_HOLD_COST = 16 and by having cheapestRuffFollows return up to 3 candidates.",
+  "schemaVersion": 1,
+  "phase": "playing",
+  "levels": {
+    "NS": "2",
+    "EW": "2",
+  },
+  "laps": {
+    "NS": 1,
+    "EW": 1,
+  },
+  "banker": "S",
+  "trumpSuit": "C",
+  "score": {
+    "defendingPoints": 30,
+    "bankerEscapePoints": 105,
+  },
+  "bottomCards": [
+    "S3#0",
+    "S4#0",
+    "D3#0",
+    "D4#0",
+    "D9#0",
+    "H6#0",
+    "H7#0",
+    "S9#1",
+  ],
+  "remainingHands": {
+    "E": [
+      "C4#0",
+      "C4#1",
+      "C5#0",
+      "C10#0",
+      "C11#0",
+      "C13#0",
+      "H4#0",
+      "H9#0",
+      "D7#0",
+      "D8#0",
+    ],
+    "N": [
+      "C5#1",
+      "C11#1",
+      "C13#1",
+      "D6#0",
+      "D11#0",
+      "D13#0",
+      "H5#0",
+      "H14#0",
+      "S11#0",
+      "J17#1",
+    ],
+    "W": [
+      "C6#1",
+      "C8#1",
+      "C10#1",
+      "H2#0",
+      "H2#1",
+      "H3#0",
+      "S2#0",
+      "S2#1",
+      "S9#0",
+      "D14#0",
+    ],
+    "S": [
+      "C3#0",
+      "C6#0",
+      "C7#0",
+      "C8#0",
+      "C9#0",
+      "C12#0",
+      "C14#0",
+      "D2#0",
+      "D2#1",
+      "D10#0",
+      "J16#0",
+      "J16#1",
+      "J17#0",
+    ],
+  },
+  "currentTrick": {
+    "leader": "E",
+    "played": [
+      {
+        "player": "E",
+        "cards": [
+          "S13#0",
+          "S12#0",
+          "S12#1",
+        ],
+      },
+      {
+        "player": "N",
+        "cards": [
+          "S8#0",
+          "S7#0",
+          "S6#0",
+        ],
+      },
+      {
+        "player": "W",
+        "cards": [
+          "H12#0",
+          "D11#1",
+          "S10#0",
+        ],
+      },
+    ],
+    "turn": "S",
+  },
+  "cardIdFormat": "suit code + rank#copy, e.g. S5#0",
+}

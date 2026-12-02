@@ -188,5 +188,16 @@ export const LEVEL_TRUMP_HOLD_COST = 8;
 
 export const LEVEL_TRUMP_POINT_RELIEF = 4;
 
+/**
+ * 「多留一张王」的保留成本（大小王，同样只用于盖毙时挑主牌）。
+ *
+ * 王的次序（14 / 15）本来就高于级牌（12 / 13），所以出牌顺序必须是
+ * 主 A → 副级牌 → 主级牌 → 小王 → 大王。但级牌身上有 `LEVEL_TRUMP_HOLD_COST (+8)`，
+ * 王却一度没有任何附加成本，于是小王（14）被算得比一对副级牌（12 + 8 = 20）还「便宜」，
+ * AI 就会拿对小王去毙一墩只有 10~20 分的甩牌（`.examples/AI-误用对小王毙.jsonc`）。
+ * 加上这一项后：副级牌 20 < 主级牌 21 < 小王 30 < 大王 31。
+ */
+export const JOKER_TRUMP_HOLD_COST = 16;
+
 /** 枚举对子子集的上限（超过则保守地按「能毙」处理，不冒 2^n 的险） */
 export const RUFF_SELECTION_MAX_UNITS = 12;
