@@ -65,6 +65,7 @@ import {
   truncateRecord,
 } from "./core/playlog.ts";
 import {
+  type ExportLineEnding,
   type ParsedGameState,
   buildStateSnapshot,
   serializeStateSnapshot,
@@ -1249,7 +1250,11 @@ function App() {
     setPlayLogOpen(true);
   }
 
-  function serializeState(format: "json" | "jsonc", comment = ""): string {
+  function serializeState(
+    format: "json" | "jsonc",
+    comment = "",
+    lineEnding: ExportLineEnding = "lf",
+  ): string {
     const dealtHands = phase === GamePhase.Dealing
       ? fullHandsRef.current
       : hands ?? fullHandsRef.current;
@@ -1281,7 +1286,7 @@ function App() {
         : null,
       cardIdMap: cardIdMapRef.current,
     });
-    return serializeStateSnapshot(state, format);
+    return serializeStateSnapshot(state, format, lineEnding);
   }
 
   function applyImportedState(state: ParsedGameState) {
@@ -1357,8 +1362,12 @@ function App() {
     setConfirmStateImport(false);
   }
 
-  function exportState(format: "json" | "jsonc", comment = "") {
-    const blob = new Blob([serializeState(format, comment)], {
+  function exportState(
+    format: "json" | "jsonc",
+    comment = "",
+    lineEnding: ExportLineEnding = "lf",
+  ) {
+    const blob = new Blob([serializeState(format, comment, lineEnding)], {
       type: "application/json;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);

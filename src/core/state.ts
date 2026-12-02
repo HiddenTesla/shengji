@@ -486,14 +486,29 @@ function formatJsonValue(value: unknown, indent: string, jsonc: boolean): string
   return JSON.stringify(value) ?? "null";
 }
 
+/** 导出文本的换行符：`lf`（Linux / 默认）、`crlf`（Windows）、`cr`（旧式 macOS） */
+export type ExportLineEnding = "lf" | "crlf" | "cr";
+
+const LINE_ENDING_TEXT: Record<ExportLineEnding, string> = {
+  lf: "\n",
+  crlf: "\r\n",
+  cr: "\r",
+};
+
 /**
  * 局面快照 → 导出文本（JSON / JSONC）。
  * 与 `JSON.stringify(snapshot, null, 2)` 唯一的差别是**纯标量数组保持单行**，
  * 这样 `remainingHands` / `bottomCards` / `currentTrick.played[].cards` 里的牌不会一张一行。
+ *
+ * `lineEnding` 只影响输出文本的换行符（默认 LF）；导入端三种换行都能解析。
  */
 export function serializeStateSnapshot(
   snapshot: Record<string, unknown>,
   format: "json" | "jsonc",
+  lineEnding: ExportLineEnding = "lf",
 ): string {
-  return `${formatJsonValue(snapshot, "", format === "jsonc")}\n`;
+  const body = formatJsonValue(snapshot, "", format === "jsonc");
+  const ending = LINE_ENDING_TEXT[lineEnding];
+  // 输出里不会有裸 \r（JSON.stringify 会把字符串内的 CR 转义成 \\r）
+  return `${ending === "\n" ? body : body.split("\n").join(ending)}${ending}`;
 }

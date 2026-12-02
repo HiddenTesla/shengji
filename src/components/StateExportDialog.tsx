@@ -1,11 +1,27 @@
 import { useEffect, useState } from 'react';
+import type { ExportLineEnding } from '../core/state.ts';
 
 interface StateExportDialogProps {
   open: boolean;
-  serialize: (format: 'json' | 'jsonc', comment: string) => string;
-  onExport: (format: 'json' | 'jsonc', comment: string) => void;
+  serialize: (
+    format: 'json' | 'jsonc',
+    comment: string,
+    lineEnding: ExportLineEnding,
+  ) => string;
+  onExport: (
+    format: 'json' | 'jsonc',
+    comment: string,
+    lineEnding: ExportLineEnding,
+  ) => void;
   onClose: () => void;
 }
+
+/** 换行符选项（默认 Linux = LF） */
+const LINE_ENDINGS: { value: ExportLineEnding; label: string; hint: string }[] = [
+  { value: 'lf', label: 'Linux', hint: 'LF（\\n）· 默认' },
+  { value: 'crlf', label: 'Windows', hint: 'CRLF（\\r\\n）' },
+  { value: 'cr', label: 'macOS', hint: 'CR（\\r）· 旧式 Mac 换行' },
+];
 
 function chipClass(active: boolean): string {
   return active ? 'log-panel__chip log-panel__chip--active' : 'log-panel__chip';
@@ -21,13 +37,19 @@ export default function StateExportDialog({
   const [copyStatus, setCopyStatus] = useState('');
   /** 导出文本最前面的自由注释（导入时被忽略） */
   const [comment, setComment] = useState('');
-  const text = open ? serialize(format, comment) : '';
+  /** 导出文本的换行符（默认 Linux / LF） */
+  const [lineEnding, setLineEnding] = useState<ExportLineEnding>('lf');
+  /** 复制 / 导出用的原文（带所选换行符） */
+  const text = open ? serialize(format, comment, lineEnding) : '';
+  // 预览统一用 LF：CR 单独出现在 <pre> 里不会换行
+  const preview = text.replace(/\r\n?/g, '\n');
 
   useEffect(() => {
     if (!open) return;
     setFormat('json');
     setCopyStatus('');
     setComment('');
+    setLineEnding('lf');
   }, [open]);
 
   useEffect(() => {
@@ -98,7 +120,24 @@ export default function StateExportDialog({
           />
         </label>
 
-        <pre className="log-text">{text}</pre>
+        <div className="state-export__newline">
+          <span>换行符</span>
+          {LINE_ENDINGS.map(({ value, label, hint }) => (
+            <button
+              key={value}
+              className={chipClass(lineEnding === value)}
+              title={hint}
+              onClick={() => {
+                setLineEnding(value);
+                setCopyStatus('');
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <pre className="log-text">{preview}</pre>
 
         <div className="log-panel__footer">
           <div className="log-panel__chip-group">
@@ -124,7 +163,7 @@ export default function StateExportDialog({
             📋 复制到剪贴板
           </button>
           <button
-            onClick={() => onExport(format, comment)}
+            onClick={() => onExport(format, comment, lineEnding)}
             className="log-panel__button log-panel__button--primary"
           >
             ⬇ 导出 {format.toUpperCase()}

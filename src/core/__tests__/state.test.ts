@@ -227,3 +227,29 @@ it("puts the comment field first and ignores it on import", () => {
   );
   expectEqual(parseGameState(jsonc).banker, "S");
 });
+
+it("exports with lf / crlf / cr line endings and all can be imported", () => {
+  const snapshot = buildStateSnapshot(exportInput({ comment: "换行测试" }));
+
+  const lf = serializeStateSnapshot(snapshot, "json");
+  expectTrue(!lf.includes("\r"), "默认导出只用 LF");
+  expectEqual(parseGameState(lf).banker, "S");
+
+  const crlf = serializeStateSnapshot(snapshot, "json", "crlf");
+  const crlfRest = crlf.split("\r\n").join("");
+  expectTrue(!crlfRest.includes("\r") && !crlfRest.includes("\n"), "CRLF 成对出现");
+  expectTrue(crlf.endsWith("\r\n"), "CRLF 文件以 CRLF 结尾");
+  expectEqual(parseGameState(crlf).banker, "S");
+
+  const cr = serializeStateSnapshot(snapshot, "jsonc", "cr");
+  expectTrue(!cr.includes("\n"), "CR 导出不含 LF");
+  expectTrue(cr.endsWith("\r"), "CR 文件以 CR 结尾");
+  expectEqual(parseGameState(cr).banker, "S");
+
+  // 混用换行也能解析（JSON 空白符包含 CR / LF）
+  const mixed = lf.replace("\n  \"phase\"", "\r\n  \"phase\"").replace(
+    "\n  \"banker\"",
+    "\r  \"banker\"",
+  );
+  expectEqual(parseGameState(mixed).banker, "S");
+});
