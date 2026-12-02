@@ -1,11 +1,20 @@
 import {
   buildStateSnapshot,
   parseGameState,
+  replayPlayHistory,
   serializeStateSnapshot,
   type ExportStateInput,
 } from '../state.ts';
 import { expectEqual, expectTrue, it } from './harness.ts';
-import { GamePhase, PlayerPosition, Rank, Suit, Team, type Card } from '../types.ts';
+import {
+  GamePhase,
+  PlayerPosition,
+  Rank,
+  Suit,
+  Team,
+  teamOf,
+  type Card,
+} from '../types.ts';
 
 const EMPTY_TRICK_STATE = {
   schemaVersion: 1,
@@ -253,7 +262,6 @@ it("puts the comment field first and ignores it on import", () => {
 
 it("exports with lf / crlf / cr line endings and all can be imported", () => {
   const snapshot = buildStateSnapshot(exportInput({ comment: "换行测试" }));
-
   const lf = serializeStateSnapshot(snapshot, "json");
   expectTrue(!lf.includes("\r"), "默认导出只用 LF");
   expectEqual(parseGameState(lf).banker, "S");
@@ -275,4 +283,93 @@ it("exports with lf / crlf / cr line endings and all can be imported", () => {
     "\r  \"banker\"",
   );
   expectEqual(parseGameState(mixed).banker, "S");
+});
+
+it("keeps play history and bid history optional (old format still parses)", () => {
+  const parsed = parseGameState(JSON.stringify(EMPTY_TRICK_STATE));
+  expectEqual(parsed.playHistory, null);
+  expectEqual(parsed.bidHistory, null);
+  expectEqual(parsed.playState.tricks.length, 0);
+});
+
+it("round-trips play history / bid history and can replay for undo", () => {
+  const snapshot = buildStateSnapshot(exportInput({
+    banker: PlayerPosition.South,
+    trumpSuit: Suit.Spade,
+    defendingPoints: 5,
+    bankerEscapePoints: 0,
+    hands: {
+      [PlayerPosition.East]: [card("D5#0")],
+      [PlayerPosition.North]: [card("D6#0")],
+      [PlayerPosition.West]: [],
+      [PlayerPosition.South]: [],
+    },
+    currentTrick: {
+      leader: PlayerPosition.West,
+      plays: [
+        { player: PlayerPosition.West, cards: [card("D3#0")] },
+        { player: PlayerPosition.South, cards: [card("D4#0")] },
+      ],
+      turn: PlayerPosition.East,
+    },
+    playHistory: [{
+      leadPlayer: PlayerPosition.South,
+      winner: PlayerPosition.West,
+      points: 5,
+      scoreAfter: { defendingPoints: 5, bankerEscapePoints: 0 },
+      plays: [
+        { player: PlayerPosition.South, cards: ["C3#0"] },
+        { player: PlayerPosition.East, cards: ["C4#0"] },
+        { player: PlayerPosition.North, cards: ["C5#0"] },
+        { player: PlayerPosition.West, cards: ["C6#0"] },
+      ],
+    }],
+    bidHistory: [{
+      player: PlayerPosition.South,
+      suit: Suit.Heart,
+      strength: 1,
+      cards: ["S2#1"],
+    }],
+  }));
+
+  const parsed = parseGameState(serializeStateSnapshot(snapshot, "json"));
+  expectEqual(parsed.playHistory?.length, 1);
+  expectEqual(parsed.playState.tricks.length, 1);
+  expectEqual(parsed.playState.tricks[0].winner, "W");
+  expectEqual(parsed.bidHistory?.length, 1);
+  expectEqual(parsed.bidHistory?.[0].suit, Suit.Heart);
+  expectEqual(parsed.bidHistory?.[0].strength, 1);
+
+  const replay = replayPlayHistory({
+    hands: parsed.hands,
+    playState: parsed.playState,
+    playHistory: parsed.playHistory ?? [],
+    banker: parsed.banker,
+    trumpSuit: parsed.trumpSuit,
+    levelRank: parsed.levels[teamOf(parsed.banker)],
+    bottomCards: parsed.bottomCards,
+  });
+  expectTrue(replay !== null, "记录一致时应能重放");
+  expectEqual(replay?.length, 6);
+  expectEqual(replay?.[0].completedTricks, 0);
+  expectEqual(replay?.[0].playsInTrick, 0);
+  expectEqual(replay?.[0].hands[PlayerPosition.South].length, 2);
+  expectEqual(replay?.[4].completedTricks, 1);
+  expectEqual(replay?.[4].playsInTrick, 0);
+  expectEqual(replay?.[5].playsInTrick, 1);
+
+  // 记录里的赢家与重放结果冲突 → 视为不可信，退化为「不能悔牌」
+  const broken = JSON.parse(serializeStateSnapshot(snapshot, "json"));
+  broken.playHistory[0].winner = "E";
+  const brokenParsed = parseGameState(JSON.stringify(broken));
+  const brokenReplay = replayPlayHistory({
+    hands: brokenParsed.hands,
+    playState: brokenParsed.playState,
+    playHistory: brokenParsed.playHistory ?? [],
+    banker: brokenParsed.banker,
+    trumpSuit: brokenParsed.trumpSuit,
+    levelRank: brokenParsed.levels[teamOf(brokenParsed.banker)],
+    bottomCards: brokenParsed.bottomCards,
+  });
+  expectEqual(brokenReplay, null);
 });

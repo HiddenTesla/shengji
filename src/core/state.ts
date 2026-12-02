@@ -3,6 +3,7 @@ import {
   type PlayerPosition,
   type PlayedCards,
   type Suit,
+  type Trick,
   ALL_POSITIONS,
   GamePhase,
   HandType,
@@ -14,16 +15,38 @@ import {
   nextPlayer,
   teamOf,
 } from './types.ts';
+import { type BidStrength } from './bidding.ts';
 import { type LapBoard, type LevelBoard } from './rank.ts';
 import { analyzeShape, sortPlayedDesc } from './hand.ts';
-import { encodeCards } from './playlog.ts';
+import { type JsonCardId, encodeCards } from './playlog.ts';
 import {
   type Hands,
   type PlayState,
   type TrickState,
+  applyPlay,
+  collectTrick,
+  createPlayState,
   doorOf,
   judgeTrick,
 } from './play.ts';
+
+/** 导入结果里的报主记录 */
+export interface ParsedBidRecord {
+  player: PlayerPosition;
+  /** null = 无主 */
+  suit: Suit | null;
+  strength: BidStrength;
+  cards: Card[];
+}
+
+/** 导入结果里的一墩已完成出牌 */
+export interface ParsedTrickRecord {
+  leadPlayer: PlayerPosition;
+  winner: PlayerPosition | null;
+  points: number;
+  scoreAfter: { defendingPoints: number; bankerEscapePoints: number } | null;
+  plays: { player: PlayerPosition; cards: Card[] }[];
+}
 
 export interface ParsedGameState {
   levels: LevelBoard;
@@ -34,6 +57,10 @@ export interface ParsedGameState {
   hands: Hands;
   playState: PlayState;
   cardIdMap: Map<string, string>;
+  /** 本局已完成墩的出牌记录；老格式 / 缺失时为 null（无法悔牌） */
+  playHistory: ParsedTrickRecord[] | null;
+  /** 报主历史（含被反主覆盖的声明）；缺失时为 null */
+  bidHistory: ParsedBidRecord[] | null;
 }
 
 const POSITIONS = [
@@ -109,6 +136,25 @@ function rankValue(value: unknown, path: string): Rank {
   return rank;
 }
 
+const SUIT_BY_TEXT: Record<string, Suit> = {
+  S: CardSuit.Spade,
+  H: CardSuit.Heart,
+  C: CardSuit.Club,
+  D: CardSuit.Diamond,
+  '♠': CardSuit.Spade,
+  '♥': CardSuit.Heart,
+  '♣': CardSuit.Club,
+  '♦': CardSuit.Diamond,
+};
+
+/** 花色文本 → 花色（兼容 `S` / `♠` / `♠（S）`；无主由调用方处理） */
+function suitText(text: string): Suit | undefined {
+  const match = /^(?:([SHCD])|([♠♥♣♦]))(?:（([SHCD])）)?$/.exec(text);
+  const code = match?.[1] ?? match?.[3] ?? match?.[2];
+  if (match?.[1] && match[3] && match[1] !== match[3]) return undefined;
+  return code ? SUIT_BY_TEXT[code] : undefined;
+}
+
 function suitValue(value: unknown): Suit | null {
   const text = stringValue(value, 'trumpSuit').trim();
   // 新导出格式：“none” = 无主，“undecided” = 尚未叫主
@@ -116,23 +162,18 @@ function suitValue(value: unknown): Suit | null {
   if (text.toLowerCase() === 'undecided') {
     throw new Error('trumpSuit 未定，请先在叫主完成后导出 / 导入局面');
   }
-  const suits: Record<string, Suit> = {
-    S: CardSuit.Spade,
-    H: CardSuit.Heart,
-    C: CardSuit.Club,
-    D: CardSuit.Diamond,
-    '♠': CardSuit.Spade,
-    '♥': CardSuit.Heart,
-    '♣': CardSuit.Club,
-    '♦': CardSuit.Diamond,
-  };
-  const match = /^(?:([SHCD])|([♠♥♣♦]))(?:（([SHCD])）)?$/.exec(text);
-  const code = match?.[1] ?? match?.[3] ?? match?.[2];
-  const suit = code ? suits[code] : undefined;
+  const suit = suitText(text);
   if (!suit) throw new Error('trumpSuit 必须是有效花色或“无主”');
-  if (match?.[1] && match[3] && match[1] !== match[3]) {
-    throw new Error('trumpSuit 的花色代码不一致');
-  }
+  return suit;
+}
+
+/** 报主记录里的花色：null / `none` / `无主` = 无主 */
+function bidSuitValue(value: unknown, path: string): Suit | null {
+  if (value === null || value === undefined) return null;
+  const text = stringValue(value, path).trim();
+  if (text === '无主' || text.toLowerCase() === 'none') return null;
+  const suit = suitText(text);
+  if (!suit) throw new Error(`${path} 必须是有效花色或 null（无主）`);
   return suit;
 }
 
@@ -157,6 +198,87 @@ function integerValue(value: unknown, path: string, minimum: number): number {
     throw new Error(`${path} 必须是大于等于 ${minimum} 的整数`);
   }
   return value;
+}
+
+/** 可选数组：undefined / null → null（老格式没有这些段） */
+function optionalArray(value: unknown, path: string): unknown[] | null {
+  if (value === undefined || value === null) return null;
+  if (!Array.isArray(value)) throw new Error(`${path} 必须是数组`);
+  return value;
+}
+
+/** 可选：`{ defendingPoints, bankerEscapePoints }` */
+function scoreAfterValue(
+  value: unknown,
+  path: string,
+): { defendingPoints: number; bankerEscapePoints: number } | null {
+  if (value === undefined || value === null) return null;
+  const object = objectValue(value, path);
+  return {
+    defendingPoints: integerValue(object.defendingPoints, `${path}.defendingPoints`, 0),
+    bankerEscapePoints: integerValue(object.bankerEscapePoints, `${path}.bankerEscapePoints`, 0),
+  };
+}
+
+/**
+ * 可选段 `playHistory`：本局已完成墩的出牌记录。
+ * 缺失 / null → null（导入照常进行，只是没有记录、不能悔牌）。
+ */
+function parsePlayHistory(value: unknown): ParsedTrickRecord[] | null {
+  const entries = optionalArray(value, 'playHistory');
+  if (entries === null) return null;
+  return entries.map((entry, index): ParsedTrickRecord => {
+    const path = `playHistory[${index}]`;
+    const trick = objectValue(entry, path);
+    const plays = arrayValue(trick.plays, `${path}.plays`)
+      .map((playValue, playIndex) => {
+        const playPath = `${path}.plays[${playIndex}]`;
+        const play = objectValue(playValue, playPath);
+        return {
+          player: positionValue(play.player, `${playPath}.player`),
+          cards: cardsValue(play.cards, `${playPath}.cards`),
+        };
+      });
+    if (plays.length === 0 || plays.length > POSITIONS.length) {
+      throw new Error(`${path}.plays 必须有 1~4 手牌`);
+    }
+    if (new Set(plays.map(play => play.player)).size !== plays.length) {
+      throw new Error(`${path}.plays 中同一家不能重复出牌`);
+    }
+    const winner = trick.winner === undefined || trick.winner === null
+      ? null
+      : positionValue(trick.winner, `${path}.winner`);
+    return {
+      leadPlayer: positionValue(trick.leadPlayer, `${path}.leadPlayer`),
+      winner,
+      points: trick.points === undefined
+        ? 0
+        : integerValue(trick.points, `${path}.points`, 0),
+      scoreAfter: scoreAfterValue(trick.scoreAfter, `${path}.scoreAfter`),
+      plays,
+    };
+  });
+}
+
+/**
+ * 可选段 `bidHistory`：报主历史（含被反主覆盖的声明）。
+ * 缺失 / null → null。
+ */
+function parseBidHistory(value: unknown): ParsedBidRecord[] | null {
+  const entries = optionalArray(value, 'bidHistory');
+  if (entries === null) return null;
+  return entries.map((entry, index): ParsedBidRecord => {
+    const path = `bidHistory[${index}]`;
+    const declaration = objectValue(entry, path);
+    const strength = integerValue(declaration.strength, `${path}.strength`, 1);
+    if (strength > 4) throw new Error(`${path}.strength 必须是 1~4`);
+    return {
+      player: positionValue(declaration.player, `${path}.player`),
+      suit: bidSuitValue(declaration.suit, `${path}.suit`),
+      strength: strength as BidStrength,
+      cards: cardsValue(declaration.cards, `${path}.cards`),
+    };
+  });
 }
 
 function parseJsonc(text: string): unknown {
@@ -255,6 +377,16 @@ export function parseGameState(text: string): ParsedGameState {
 
   const banker = positionValue(root.banker, 'banker');
   const trumpSuit = suitValue(root.trumpSuit);
+  const levelRank = levels[teamOf(banker)];
+  // 可选段：老格式没有这些字段 → null（仍可导入，只是没有记录 / 不能悔牌）
+  const playHistory = parsePlayHistory(root.playHistory)?.map(trick => ({
+    ...trick,
+    plays: trick.plays.map(play => ({
+      player: play.player,
+      cards: sortPlayedDesc(play.cards, trumpSuit, levelRank),
+    })),
+  })) ?? null;
+  const bidHistory = parseBidHistory(root.bidHistory);
   const score = objectValue(root.score, 'score');
   const defendingPoints = integerValue(score.defendingPoints, 'score.defendingPoints', 0);
   const bankerPoints = integerValue(score.bankerEscapePoints, 'score.bankerEscapePoints', 0);
@@ -273,7 +405,6 @@ export function parseGameState(text: string): ParsedGameState {
 
   const currentTrickObject = objectValue(root.currentTrick, 'currentTrick');
   const leadPlayer = positionValue(currentTrickObject.leader, 'currentTrick.leader');
-  const levelRank = levels[teamOf(banker)];
   const played = arrayValue(currentTrickObject.played, 'currentTrick.played')
     .map((value, index): PlayedCards => {
       const path = `currentTrick.played[${index}]`;
@@ -321,10 +452,11 @@ export function parseGameState(text: string): ParsedGameState {
     ...bottomCards,
     ...POSITIONS.flatMap(position => hands[position]),
     ...played.flatMap(play => play.cards),
+    ...(playHistory ?? []).flatMap(trick => trick.plays.flatMap(play => play.cards)),
   ];
   const cardIds = allCurrentCards.map(card => card.id);
   if (new Set(cardIds).size !== cardIds.length) {
-    throw new Error('底牌、剩余手牌和当前墩不能包含重复卡牌 ID');
+    throw new Error('底牌、剩余手牌、当前墩与出牌记录不能包含重复卡牌 ID');
   }
   const cardIdMap = new Map(cardIds.map(id => [id, id]));
 
@@ -350,6 +482,17 @@ export function parseGameState(text: string): ParsedGameState {
   };
   if (complete) trick.winner = judgeTrick(trick, trumpSuit, levelRank);
 
+  const tricks: Trick[] = (playHistory ?? []).map((record): Trick => ({
+    plays: record.plays.map(play => ({
+      player: play.player,
+      cards: play.cards,
+      handType: analyzeShape(play.cards, trumpSuit, levelRank).type,
+    })),
+    leadPlayer: record.leadPlayer,
+    winner: record.winner,
+    points: record.points,
+  }));
+
   return {
     levels,
     laps,
@@ -358,11 +501,13 @@ export function parseGameState(text: string): ParsedGameState {
     bottomCards,
     hands,
     cardIdMap,
+    playHistory,
+    bidHistory,
     playState: {
       banker,
       turn: complete ? leadPlayer : expectedTurn,
       trick,
-      tricks: [],
+      tricks,
       defendingPoints,
       bankerPoints,
       bottom: null,
@@ -381,6 +526,25 @@ export interface ExportTrick {
   turn: PlayerPosition | null;
 }
 
+/** 导出：本局已完成墩的出牌记录（导入后用于回看 / 重建撤销栈） */
+export interface ExportTrickRecord {
+  leadPlayer: PlayerPosition;
+  winner: PlayerPosition;
+  points: number;
+  scoreAfter: { defendingPoints: number; bankerEscapePoints: number };
+  plays: { player: PlayerPosition; cards: JsonCardId[] }[];
+}
+
+/** 导出：一次报主记录（含被反主覆盖的声明） */
+export interface ExportBidRecord {
+  player: PlayerPosition;
+  /** null = 无主 */
+  suit: Suit | null;
+  /** 1 = 单张 / 2 = 一对 / 3 = 对小王 / 4 = 对大王 */
+  strength: BidStrength;
+  cards: JsonCardId[];
+}
+
 export interface ExportStateInput {
   /** 自由文本注释（写在导出文本最前，导入时完全忽略） */
   comment?: string;
@@ -397,6 +561,10 @@ export interface ExportStateInput {
   bottomCards: Card[];
   hands: Hands;
   currentTrick: ExportTrick | null;
+  /** 本局已完成墩的出牌记录（可选；缺失时导入后退化为「无记录、不能悔牌」） */
+  playHistory?: ExportTrickRecord[];
+  /** 报主历史（可选；同 playHistory） */
+  bidHistory?: ExportBidRecord[];
   /** 稳定卡牌 ID 映射（见 playlog.ts::encodeCards） */
   cardIdMap: Map<string, string>;
 }
@@ -451,6 +619,26 @@ export function buildStateSnapshot(
           turn: input.currentTrick.turn,
         }
       : null,
+    // 出牌记录 / 报主历史：可选段，导入端缺失时仍能解析（但无法悔牌）
+    playHistory: (input.playHistory ?? []).map(trick => ({
+      leadPlayer: trick.leadPlayer,
+      winner: trick.winner,
+      points: trick.points,
+      scoreAfter: {
+        defendingPoints: trick.scoreAfter.defendingPoints,
+        bankerEscapePoints: trick.scoreAfter.bankerEscapePoints,
+      },
+      plays: trick.plays.map(play => ({
+        player: play.player,
+        cards: play.cards,
+      })),
+    })),
+    bidHistory: (input.bidHistory ?? []).map(declaration => ({
+      player: declaration.player,
+      suit: declaration.suit,
+      strength: declaration.strength,
+      cards: declaration.cards,
+    })),
     cardIdFormat: 'suit code + rank#copy, e.g. S5#0',
   };
 }
@@ -516,4 +704,129 @@ export function serializeStateSnapshot(
   const ending = LINE_ENDING_TEXT[lineEnding];
   // 输出里不会有裸 \r（JSON.stringify 会把字符串内的 CR 转义成 \\r）
   return `${ending === "\n" ? body : body.split("\n").join(ending)}${ending}`;
+}
+
+// ------------------------------------------------------------
+// 用出牌记录重放（导入后重建「可悔牌」的快照栈）
+// ------------------------------------------------------------
+
+/** 重放得到的一个决策点：某家出牌前的完整状态 */
+export interface ReplaySnapshot {
+  /** 出牌前的手牌 */
+  hands: Hands;
+  /** 出牌前的状态 */
+  playState: PlayState;
+  /** 该手由谁打出（供调用方判断是否托管） */
+  player: PlayerPosition;
+  /** 快照前已经收下的墩数 */
+  completedTricks: number;
+  /** 快照时本墩已出的手数（0 = 还没人出牌） */
+  playsInTrick: number;
+}
+
+/**
+ * 用导出的 `playHistory` + 当前墩从头重放，得到每一手出牌前的状态。
+ * 重放结果与导入的快照（手牌 / 当前墩 / 分数 / 墩数）必须一致，否则返回 null
+ * —— 调用方应退化为「没有记录、不能悔牌」，但导入本身仍然成功。
+ */
+export function replayPlayHistory(input: {
+  hands: Hands;
+  playState: PlayState;
+  playHistory: ParsedTrickRecord[];
+  banker: PlayerPosition;
+  trumpSuit: Suit | null;
+  levelRank: Rank;
+  /** 底牌（最后一墩抠底用；埋底后传已埋的 8 张） */
+  bottomCards: Card[];
+}): ReplaySnapshot[] | null {
+  const { hands, playState, playHistory, banker, trumpSuit, levelRank, bottomCards } = input;
+
+  // 用当前手牌倒推开始时的 25 张：把已经打出的牌按人加回去
+  const startHands: Hands = {
+    [Position.East]: [...hands[Position.East]],
+    [Position.South]: [...hands[Position.South]],
+    [Position.West]: [...hands[Position.West]],
+    [Position.North]: [...hands[Position.North]],
+  };
+  for (const trick of playHistory) {
+    for (const play of trick.plays) startHands[play.player].push(...play.cards);
+  }
+  for (const play of playState.trick.plays) startHands[play.player].push(...play.cards);
+
+  const snapshots: ReplaySnapshot[] = [];
+  let replayHands = startHands;
+  let state = createPlayState(banker);
+  let completedTricks = 0;
+
+  const takeSnapshot = (player: PlayerPosition) => {
+    snapshots.push({
+      hands: replayHands,
+      playState: state,
+      player,
+      completedTricks,
+      playsInTrick: state.trick.plays.length,
+    });
+  };
+
+  for (const trick of playHistory) {
+    for (const play of trick.plays) {
+      takeSnapshot(play.player);
+      const result = applyPlay(
+        replayHands,
+        state,
+        play.player,
+        play.cards,
+        trumpSuit,
+        levelRank,
+      );
+      replayHands = result.hands;
+      state = result.state;
+    }
+    if (!state.trick.complete) return null;
+    const collected = collectTrick(replayHands, state, bottomCards, trumpSuit, levelRank);
+    const replayedWinner = collected.state.tricks[collected.state.tricks.length - 1]?.winner;
+    if (trick.winner !== null && replayedWinner !== trick.winner) return null;
+    replayHands = collected.hands;
+    state = collected.state;
+    completedTricks++;
+  }
+
+  // 当前墩：只重放，不收墩（引擎里它还在等收墩 / 结算）
+  for (const play of playState.trick.plays) {
+    takeSnapshot(play.player);
+    const result = applyPlay(
+      replayHands,
+      state,
+      play.player,
+      play.cards,
+      trumpSuit,
+      levelRank,
+    );
+    replayHands = result.hands;
+    state = result.state;
+  }
+
+  // ---- 与导入的快照比对：任何不一致都视为记录不可信 ----
+  const samePlays = (a: PlayedCards[], b: PlayedCards[]) =>
+    a.length === b.length
+    && a.every((play, index) => (
+      play.player === b[index].player
+      && play.cards.length === b[index].cards.length
+      && play.cards.every((card, cardIndex) => (
+        card.id === b[index].cards[cardIndex].id
+      ))
+    ));
+  if (!samePlays(state.trick.plays, playState.trick.plays)) return null;
+  if (state.trick.complete !== playState.trick.complete) return null;
+  if (state.trick.leadPlayer !== playState.trick.leadPlayer) return null;
+  if (!state.trick.complete && state.turn !== playState.turn) return null;
+  if (state.defendingPoints !== playState.defendingPoints) return null;
+  if (state.bankerPoints !== playState.bankerPoints) return null;
+  const sameHands = ALL_POSITIONS.every(position => {
+    const replayIds = replayHands[position].map(card => card.id).sort();
+    const expectedIds = hands[position].map(card => card.id).sort();
+    return replayIds.length === expectedIds.length
+      && replayIds.every((id, index) => id === expectedIds[index]);
+  });
+  return sameHands ? snapshots : null;
 }
