@@ -419,6 +419,16 @@
   }
 }
 
+/* 导出局面的「换行符」选择（Linux / Windows / macOS） */
+.state-export__newline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
 .state-import__text {
   width: 100%;
   min-height: 250px;

@@ -65,8 +65,10 @@ import {
   truncateRecord,
 } from "./core/playlog.ts";
 import {
+  type ExportLineEnding,
   type ParsedGameState,
   buildStateSnapshot,
+  replayPlayHistory,
   serializeStateSnapshot,
 } from "./core/state.ts";
 import OpponentHand from "./components/OpponentHand.tsx";
@@ -1249,7 +1251,11 @@ function App() {
     setPlayLogOpen(true);
   }
 
-  function serializeState(format: "json" | "jsonc", comment = ""): string {
+  function serializeState(
+    format: "json" | "jsonc",
+    comment = "",
+    lineEnding: ExportLineEnding = "lf",
+  ): string {
     const dealtHands = phase === GamePhase.Dealing
       ? fullHandsRef.current
       : hands ?? fullHandsRef.current;
@@ -1279,9 +1285,33 @@ function App() {
             turn: playState.trick.complete ? null : playState.turn,
           }
         : null,
+      // 本局出牌记录（只含已收墩的，当前墩在 currentTrick 里）+ 报主历史
+      playHistory: (logRef.current?.tricks ?? []).flatMap(trick => (
+        trick.winner !== undefined && trick.scoreAfter !== undefined
+          ? [{
+              leadPlayer: trick.leadPlayer,
+              winner: trick.winner,
+              points: trick.points ?? 0,
+              scoreAfter: {
+                defendingPoints: trick.scoreAfter.defending,
+                bankerEscapePoints: trick.scoreAfter.banker,
+              },
+              plays: trick.plays.map(play => ({
+                player: play.player,
+                cards: play.cards,
+              })),
+            }]
+          : []
+      )),
+      bidHistory: bidState.history.map(declaration => ({
+        player: declaration.player,
+        suit: declaration.suit,
+        strength: declaration.strength,
+        cards: declaration.cardIds.map(id => cardIdMapRef.current.get(id) ?? id),
+      })),
       cardIdMap: cardIdMapRef.current,
     });
-    return serializeStateSnapshot(state, format);
+    return serializeStateSnapshot(state, format, lineEnding);
   }
 
   function applyImportedState(state: ParsedGameState) {
@@ -1313,9 +1343,9 @@ function App() {
         bottom: encodeCards(state.cardIdMap, state.bottomCards),
       },
     });
-    const firstPlay = state.playState.trick.plays[0];
-    if (firstPlay) {
-      state.playState.trick.plays.forEach((play, index) => {
+    // 出牌记录（可选段）：重建出牌日志 → 导入后仍能回看之前的墩 / 完整日志
+    for (const trick of state.playHistory ?? []) {
+      trick.plays.forEach((play, index) => {
         appendPlay(
           record,
           play.player,
@@ -1327,8 +1357,60 @@ function App() {
           state.cardIdMap,
         );
       });
+      if (trick.winner !== null && trick.scoreAfter !== null) {
+        closeLastTrick(
+          record,
+          trick.winner,
+          trick.points,
+          trick.scoreAfter.defendingPoints,
+          trick.scoreAfter.bankerEscapePoints,
+        );
+      }
     }
+    state.playState.trick.plays.forEach((play, index) => {
+      appendPlay(
+        record,
+        play.player,
+        play.cards,
+        state.trumpSuit,
+        levelRankForRound,
+        index === 0,
+        [],
+        state.cardIdMap,
+      );
+    });
     logRef.current = record;
+
+    // 用出牌记录重放出「每一手出牌前」的状态 → 导入后依然可以悔牌。
+    // 记录缺失 / 与快照不一致 → replay 为 null，退化为「无历史、不能悔牌」。
+    const replay = state.playHistory !== null
+      && (state.playHistory.length > 0 || state.playState.trick.plays.length > 0)
+      ? replayPlayHistory({
+          hands: state.hands,
+          playState: state.playState,
+          playHistory: state.playHistory,
+          banker: state.banker,
+          trumpSuit: state.trumpSuit,
+          levelRank: levelRankForRound,
+          bottomCards: state.bottomCards,
+        })
+      : null;
+    setHistory(replay
+      ? replay.map(snapshot => ({
+          kind: "play" as const,
+          manual: playerModes[snapshot.player] === PlayerMode.Manual,
+          hands: snapshot.hands,
+          playState: snapshot.playState,
+          phase: GamePhase.Playing,
+          buriedCards: state.bottomCards,
+          bottom: state.bottomCards,
+          // 与实时出牌一致：本墩已开打时日志里已有这一墩
+          logTricks: snapshot.completedTricks + (snapshot.playsInTrick > 0 ? 1 : 0),
+          logLastPlays: snapshot.playsInTrick > 0
+            ? snapshot.playsInTrick
+            : (snapshot.completedTricks > 0 ? 4 : 0),
+        }))
+      : []);
 
     setLevels(state.levels);
     setLaps(state.laps);
@@ -1339,7 +1421,6 @@ function App() {
     setPlayState(state.playState);
     setPhase(GamePhase.Playing);
     setSelectedIndices(new Set());
-    setHistory([]);
     setAutoPaused(false);
     setRevealed(0);
     setDeclareToast(null);
@@ -1350,15 +1431,31 @@ function App() {
     setFlipLog([]);
     setFlipTrumpCard(null);
     setShowFlipLog(false);
-    setBidState(createBidState(0));
+    // 报主历史（可选段）：恢复「亮主 / 先前」面板；没有则回到空状态
+    const bidRecords = (state.bidHistory ?? []).map(declaration => ({
+      player: declaration.player,
+      suit: declaration.suit,
+      strength: declaration.strength,
+      cardIds: declaration.cards.map(card => card.id),
+    }));
+    setBidState({
+      current: bidRecords.length > 0 ? bidRecords[bidRecords.length - 1] : null,
+      passes: 0,
+      turnIndex: 0,
+      history: bidRecords,
+    });
     setPlayLogOpen(false);
     setStateImportOpen(false);
     setPendingImportedState(null);
     setConfirmStateImport(false);
   }
 
-  function exportState(format: "json" | "jsonc", comment = "") {
-    const blob = new Blob([serializeState(format, comment)], {
+  function exportState(
+    format: "json" | "jsonc",
+    comment = "",
+    lineEnding: ExportLineEnding = "lf",
+  ) {
+    const blob = new Blob([serializeState(format, comment, lineEnding)], {
       type: "application/json;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);
