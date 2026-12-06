@@ -1,13 +1,13 @@
 // ============================================================
 // AI 领出加成 / 惩罚（单张与多张领出共用）
 // ============================================================
-import { doorOf, slotOf, throwFallback, type HandShape } from "../hand.ts";
+import { chooseFollow, doorOf, slotOf, throwFallback, type HandShape } from "../hand.ts";
 import { Hands, PlayState } from "../play.ts";
 import { trickPoints } from "../scoring.ts";
-import { ALL_POSITIONS, HandType, Rank, Suit, isPointCard, teamOf, type Card, type PlayerPosition } from "../types.ts";
+import { ALL_POSITIONS, HandType, Rank, Suit, isPointCard, pointValue, teamOf, type Card, type PlayerPosition } from "../types.ts";
 import { hasConsecutivePairRun, leadPairUnits, type LeadPairUnit } from "./common.ts";
 import { canRuffWithTrump } from "./ruff.ts";
-import { ACE_DOOMED_BONUS, ACE_LAST_CARD_BONUS, ACE_PAIR_MIN_WORTH_POINTS, ACE_PAIR_NO_POINT_PENALTY, ACE_PAIR_THROW_BONUS, LEAD_BIG_JOKER_PENALTY, LEAD_SMALL_JOKER_PENALTY, LEAD_TRUMP_POINT_MAX_TRICK_POINTS, PAIR_KEEP_POINT_PAIR_BONUS, PAIR_LURE_ACE_BONUS, PAIR_LURE_KING_BONUS, PAIR_SACRIFICE_MAX_BONUS, PAIR_SACRIFICE_POINT_PENALTY, PAIR_WEAK_OPPONENT_BONUS, SAFE_POINT_LEAD_BONUS, SIDE_SUITS, SPLIT_BIG_PAIR_PENALTY, SPLIT_KING_BONUS, TOP_PAIR_BAIT_MAX_POINTS, TOP_TRUMP_PAIR_BAIT_BONUS } from "./constants.ts";
+import { ACE_DOOMED_BONUS, ACE_LAST_CARD_BONUS, ACE_PAIR_BAIT_BONUS, ACE_PAIR_BAIT_MAX_LOSS, ACE_PAIR_MIN_WORTH_POINTS, ACE_PAIR_NO_POINT_PENALTY, ACE_PAIR_THROW_BONUS, LEAD_BIG_JOKER_PENALTY, LEAD_SMALL_JOKER_PENALTY, LEAD_TRUMP_POINT_MAX_TRICK_POINTS, OPPONENT_K_LOSS_VALUE, PAIR_KEEP_POINT_PAIR_BONUS, PAIR_LURE_KING_BONUS, PAIR_SACRIFICE_MAX_BONUS, PAIR_SACRIFICE_POINT_PENALTY, PAIR_WEAK_OPPONENT_BONUS, SAFE_POINT_LEAD_BONUS, SIDE_SUITS, SPLIT_BIG_PAIR_PENALTY, SPLIT_KING_BONUS, TOP_PAIR_BAIT_MAX_POINTS, TOP_TRUMP_PAIR_BAIT_BONUS } from "./constants.ts";
 export function safePointLeadBonus(
   card: Card,
   hands: Hands,
@@ -208,10 +208,11 @@ export function sacrificePairLeadBonus(
 
   let bonus = 0;
 
-  // ① 钓出对手的大对子（对手会用最小的一对压，越大越值钱）
+  // ① 钓出对手的大对子（对手会用最小的一对压，越大越值钱）。
+  //    对 A 的情形不在这里给分：它改由 `acePairBaitBonus` 统一处理
+  //    （用户 2026-12 规则：只有本墩送分 ≤ 15 才值得领出一对去钓对 A）。
   const cheapest = higher.reduce((a, b) => (b.slot < a.slot ? b : a));
-  if (cheapest.cards[0].rank === Rank.Ace) bonus += PAIR_LURE_ACE_BONUS;
-  else if (cheapest.cards[0].rank === Rank.King) bonus += PAIR_LURE_KING_BONUS;
+  if (cheapest.cards[0].rank === Rank.King) bonus += PAIR_LURE_KING_BONUS;
 
   // ② 对手接过牌权也没有强势副牌可打
   if (opponentsLackStrongSidePlays(hands, player, trumpSuit, levelRank)) {
@@ -307,6 +308,72 @@ export function topTrumpPairBaitBonus(
   }
 
   return forced ? TOP_TRUMP_PAIR_BAIT_BONUS : 0;
+}
+
+/**
+ * 「用小对子钓出对手一对 A」的领出加成（用户 2026-12 规则，副牌版）。
+ *
+ * 触发条件：
+ *   1. 领出的是一张副牌对子；
+ *   2. 对手要压过它，**只能用一对 A**：没有更小的同门对子，也没人能毙；
+ *   3. 这一墩的**送分 ≤ `ACE_PAIR_BAIT_MAX_LOSS`（15）**：
+ *      我方这个对子 + 我方对家被迫跟出的分 + 另一个对手被迫跟出的分，
+ *      其中**对手跟出的 K 只按 `OPPONENT_K_LOSS_VALUE`（5）计** ——
+ *      对 A 走掉之后 K 就是该门最大的牌，对手白扔 K 对他自己也不划算。
+ *
+ * 例：手里♥88 而对手有♥AA，只要本墩送分 ≤ 15，就主动领♥88 把对手的控制对子换掉。
+ */
+export function acePairBaitBonus(
+  cards: Card[],
+  lead: HandShape,
+  hands: Hands,
+  player: PlayerPosition,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  if (lead.door === null || lead.door === "trump") return 0;
+  if (lead.type !== HandType.Pair || cards.length !== 2) return 0;
+
+  const door = lead.door;
+  const ourSlot = slotOf(cards[0], trumpSuit, levelRank);
+  const opponents = ALL_POSITIONS.filter(pos => teamOf(pos) !== teamOf(player));
+
+  let beater: PlayerPosition | null = null;
+  for (const pos of opponents) {
+    const hand = hands[pos];
+    // 能被毙就不算「逼出对 A」（结果不确定）
+    if (canRuffWithTrump(hand, lead, trumpSuit, levelRank)) return 0;
+    const bigger = leadPairUnits(
+      hand.filter(card => doorOf(card, trumpSuit, levelRank) === door),
+      trumpSuit, levelRank,
+    )
+      .filter(unit => unit.slot > ourSlot)
+      .sort((a, b) => a.slot - b.slot);
+    if (bigger.length === 0) continue;
+    // 对手会用最小的一对压 → 必须正好是「对 A」，否则逼不出对 A
+    if (bigger[0].cards[0].rank !== Rank.Ace) return 0;
+    beater = pos;
+  }
+  // 没人能压 → 这是必胜对子，交给 `scoreWinningMultiLead`
+  if (beater === null) return 0;
+
+  const partner = ALL_POSITIONS.find(
+    pos => pos !== player && teamOf(pos) === teamOf(player),
+  )!;
+  const other = opponents.find(pos => pos !== beater)!;
+  const forcedPoints = (pos: PlayerPosition, kAsFive: boolean) =>
+    chooseFollow(hands[pos], lead, trumpSuit, levelRank)
+      .reduce((sum, card) => {
+        if (kAsFive && card.rank === Rank.King) {
+          return sum + OPPONENT_K_LOSS_VALUE;
+        }
+        return sum + pointValue(card.rank);
+      }, 0);
+
+  const loss = trickPoints(cards)
+    + forcedPoints(partner, false)
+    + forcedPoints(other, true);
+  return loss <= ACE_PAIR_BAIT_MAX_LOSS ? ACE_PAIR_BAIT_BONUS : 0;
 }
 
 export function splitBigPairPenalty(

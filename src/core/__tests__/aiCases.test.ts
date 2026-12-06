@@ -11,6 +11,7 @@
 import fixture001 from "./fixtures/ai/001-overruff-joker-pair.jsonc";
 import fixture002 from "./fixtures/ai/002-keep-level-cards.jsonc";
 import fixture003 from "./fixtures/ai/003-top-pair-bait.jsonc";
+import fixture004 from "./fixtures/ai/004-ace-pair-bait.jsonc";
 import { aiChoosePlay } from "../ai.ts";
 import { parseGameState } from "../state.ts";
 import { RANK_NAME, teamOf } from "../types.ts";
@@ -27,6 +28,7 @@ const CASES: FixtureCase[] = [
   { name: "001-overruff-joker-pair", text: fixture001, expect: ["C3", "D2", "D2"] },
   { name: "002-keep-level-cards", text: fixture002, expect: ["D9", "DJ", "D10", "DQ", "DA", "S4"] },
   { name: "003-top-pair-bait", text: fixture003, expect: ["D10", "D10"] },
+  { name: "004-ace-pair-bait", text: fixture004, expect: ["H8", "H8"] },
 ];
 
 describe("AI 回归局面（fixtures/ai）", () => {

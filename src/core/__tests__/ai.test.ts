@@ -664,6 +664,54 @@ describe('AI 领出：副牌对子「敢弃」', () => {
     expectEqual(leadOf(hands, PlayerPosition.East), ['H8', 'H8'], '东家领出');
   });
 
+  it('钓对 A：送分算到 15（对手跟出的 K 只记 5 分）→ 仍然领出对子', () => {
+    // 我方 ♥88（0 分）+ 对家被逼跟 ♥10（10 分）+ 另一个对手被逼跟 ♥K（按 5 分）
+    // = 15 分 ≤ 15 → 换掉对手的一对 ♥A 值得打。
+    // 南家手里有 ♣AKK 这种强势副牌，所以这里不是靠「对手没强势副牌」那条规则。
+    const hands = handsOf(
+      [
+        c(Suit.Heart, R.Eight), c(Suit.Heart, R.Eight), c(Suit.Club, R.Three),
+        c(Suit.Diamond, R.Four), c(Suit.Club, R.Five), c(Suit.Diamond, R.Six),
+      ],
+      [
+        c(Suit.Heart, R.Ace), c(Suit.Heart, R.Ace), c(Suit.Club, R.Ace),
+        c(Suit.Club, R.King), c(Suit.Club, R.King), c(Suit.Club, R.Seven),
+      ],
+      [
+        c(Suit.Heart, R.Ten), c(Suit.Heart, R.Three), c(Suit.Club, R.Nine),
+        c(Suit.Diamond, R.Nine), c(Suit.Club, R.Ten), c(Suit.Diamond, R.Ten),
+      ],
+      [
+        c(Suit.Heart, R.King), c(Suit.Heart, R.Seven), c(Suit.Club, R.Jack),
+        c(Suit.Diamond, R.Jack), c(Suit.Club, R.Three), c(Suit.Diamond, R.Three),
+      ],
+    );
+    expectEqual(leadOf(hands, PlayerPosition.East), ['H8', 'H8'], '东家领出');
+  });
+
+  it('钓对 A：送分 20（对手跟出的 10 照 10 分算）→ 不领出这个对子', () => {
+    // 同一个局面，只把北家的 ♥K 换成 ♥10：0 + 10 + 10 = 20 > 15，这墩太贵。
+    const hands = handsOf(
+      [
+        c(Suit.Heart, R.Eight), c(Suit.Heart, R.Eight), c(Suit.Club, R.Three),
+        c(Suit.Diamond, R.Four), c(Suit.Club, R.Five), c(Suit.Diamond, R.Six),
+      ],
+      [
+        c(Suit.Heart, R.Ace), c(Suit.Heart, R.Ace), c(Suit.Club, R.Ace),
+        c(Suit.Club, R.King), c(Suit.Club, R.King), c(Suit.Club, R.Seven),
+      ],
+      [
+        c(Suit.Heart, R.Ten), c(Suit.Heart, R.Three), c(Suit.Club, R.Nine),
+        c(Suit.Diamond, R.Nine), c(Suit.Club, R.Ten), c(Suit.Diamond, R.Ten),
+      ],
+      [
+        c(Suit.Heart, R.Ten), c(Suit.Heart, R.Seven), c(Suit.Club, R.Jack),
+        c(Suit.Diamond, R.Jack), c(Suit.Club, R.Three), c(Suit.Diamond, R.Three),
+      ],
+    );
+    expectEqual(leadOf(hands, PlayerPosition.East), ['H8'], '东家领出');
+  });
+
   it('对手接牌后没有强势副牌（无 AKK / 拖拉机）→ 愿意先送小对子', () => {
     const hands = handsOf(
       [
