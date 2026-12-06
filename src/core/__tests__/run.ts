@@ -6,6 +6,7 @@
 import './trick.test.ts';
 import './round.test.ts';
 import './ai.test.ts';
+import './aiCases.test.ts';
 import './hand.test.ts';
 import './state.test.ts';
 import './deck.test.ts';

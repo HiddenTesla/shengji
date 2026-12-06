@@ -201,3 +201,20 @@ export const JOKER_TRUMP_HOLD_COST = 16;
 
 /** 枚举对子子集的上限（超过则保守地按「能毙」处理，不冒 2^n 的险） */
 export const RUFF_SELECTION_MAX_UNITS = 12;
+
+/**
+ * 「用小对子钓出对手最强主牌对」的领出加成（用户 2026-12 规则）。
+ *
+ * 领出一对（副牌或主牌）时，如果对手**只能用他们手里最强的那个主牌对子**才能压/毙
+ * （本例：对大王；大小王都已打出时降为级牌对），而且这一对本身的分数不超过
+ * `TOP_PAIR_BAIT_MAX_POINTS`，那么这个交换是值得的 —— 送出去的分很便宜，
+ * 换掉的却是对手仅有的控制牌。
+ *
+ * 取值 = 两张王的价值（`TRUMP_DRAW_VALUE × 2`），量级与「赢下一墩」（
+ * `TRICK_WIN_VALUE = 1000` + 墩分）相当，因此它只会压过那些只能赢 0~20 分的小墩，
+ * 不会去抢「必胜的 40 分对子」之类更划算的领出。
+ */
+export const TOP_TRUMP_PAIR_BAIT_BONUS = 2 * TRUMP_DRAW_VALUE;
+
+/** 触发「小对钓顶对」时，自己这一对最多能送出去的分（本例对♦10 = 20 分） */
+export const TOP_PAIR_BAIT_MAX_POINTS = 20;

@@ -5,8 +5,9 @@ import { doorOf, slotOf, throwFallback, type HandShape } from "../hand.ts";
 import { Hands, PlayState } from "../play.ts";
 import { trickPoints } from "../scoring.ts";
 import { ALL_POSITIONS, HandType, Rank, Suit, isPointCard, teamOf, type Card, type PlayerPosition } from "../types.ts";
-import { hasConsecutivePairRun, leadPairUnits } from "./common.ts";
-import { ACE_DOOMED_BONUS, ACE_LAST_CARD_BONUS, ACE_PAIR_MIN_WORTH_POINTS, ACE_PAIR_NO_POINT_PENALTY, ACE_PAIR_THROW_BONUS, LEAD_BIG_JOKER_PENALTY, LEAD_SMALL_JOKER_PENALTY, LEAD_TRUMP_POINT_MAX_TRICK_POINTS, PAIR_KEEP_POINT_PAIR_BONUS, PAIR_LURE_ACE_BONUS, PAIR_LURE_KING_BONUS, PAIR_SACRIFICE_MAX_BONUS, PAIR_SACRIFICE_POINT_PENALTY, PAIR_WEAK_OPPONENT_BONUS, SAFE_POINT_LEAD_BONUS, SIDE_SUITS, SPLIT_BIG_PAIR_PENALTY, SPLIT_KING_BONUS } from "./constants.ts";
+import { hasConsecutivePairRun, leadPairUnits, type LeadPairUnit } from "./common.ts";
+import { canRuffWithTrump } from "./ruff.ts";
+import { ACE_DOOMED_BONUS, ACE_LAST_CARD_BONUS, ACE_PAIR_MIN_WORTH_POINTS, ACE_PAIR_NO_POINT_PENALTY, ACE_PAIR_THROW_BONUS, LEAD_BIG_JOKER_PENALTY, LEAD_SMALL_JOKER_PENALTY, LEAD_TRUMP_POINT_MAX_TRICK_POINTS, PAIR_KEEP_POINT_PAIR_BONUS, PAIR_LURE_ACE_BONUS, PAIR_LURE_KING_BONUS, PAIR_SACRIFICE_MAX_BONUS, PAIR_SACRIFICE_POINT_PENALTY, PAIR_WEAK_OPPONENT_BONUS, SAFE_POINT_LEAD_BONUS, SIDE_SUITS, SPLIT_BIG_PAIR_PENALTY, SPLIT_KING_BONUS, TOP_PAIR_BAIT_MAX_POINTS, TOP_TRUMP_PAIR_BAIT_BONUS } from "./constants.ts";
 export function safePointLeadBonus(
   card: Card,
   hands: Hands,
@@ -235,6 +236,77 @@ export function sacrificePairLeadBonus(
   if (trickPoints(cards) >= 20) bonus -= PAIR_SACRIFICE_POINT_PENALTY;
 
   return Math.min(bonus, PAIR_SACRIFICE_MAX_BONUS);
+}
+
+/**
+ * 「用小对子钓出对手最强主牌对」的领出加成（用户 2026-12 规则）。
+ *
+ * 触发条件（全部满足）：
+ *   1. 领出的是一对（主牌对或副牌对）；
+ *   2. 这一对本身的分 ≤ `TOP_PAIR_BAIT_MAX_POINTS`（20 分）；
+ *   3. 对手要压过它**只能用手里最强的那个主牌对子**（没有更便宜的压法）；
+ *      - 副牌对：同门没有更大的对子；能毙的人手里只有一对主牌（就是最强那对）；
+ *      - 主牌对：能压过它的最小主对就是他手里最强的主对；
+ *   4. 那对主牌必须是「大主对」：小王对 / 大王对 / 级牌对
+ *      （大小王都出完后自然降为级牌对）。
+ *
+ * 例（`.examples/why-not-1010.jsonc`）：南家领出对♦10（20 分），西家断♦、
+ * 只有一对大王能毙 → 送 20 分换掉对手唯一的控制对子，值得打。
+ */
+export function topTrumpPairBaitBonus(
+  cards: Card[],
+  lead: HandShape,
+  hands: Hands,
+  player: PlayerPosition,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  if (lead.door === null) return 0;
+  if (lead.type !== HandType.Pair || cards.length !== 2) return 0;
+  if (trickPoints(cards) > TOP_PAIR_BAIT_MAX_POINTS) return 0;
+
+  const ourSlot = slotOf(cards[0], trumpSuit, levelRank);
+  const isBigTrumpPair = (unit: LeadPairUnit) => {
+    const rank = unit.cards[0].rank;
+    return rank === Rank.SmallJoker
+      || rank === Rank.BigJoker
+      || rank === levelRank;
+  };
+
+  let forced = false;
+  for (const pos of ALL_POSITIONS) {
+    if (teamOf(pos) === teamOf(player)) continue;
+    const hand = hands[pos];
+    const pairUnits = leadPairUnits(
+      hand.filter(c => doorOf(c, trumpSuit, levelRank) === "trump"),
+      trumpSuit, levelRank,
+    ).sort((a, b) => a.slot - b.slot);
+    const topPair = pairUnits[pairUnits.length - 1];
+
+    if (lead.door === "trump") {
+      // 主牌对只能被更大的主牌对压过
+      const bigger = pairUnits.filter(unit => unit.slot > ourSlot);
+      if (bigger.length === 0) continue;
+      if (bigger[0] !== topPair) return 0;
+    }
+    else {
+      // 副牌对：同门更大的对子直接用，或者用主牌对子毙
+      const inDoor = hand.filter(
+        card => doorOf(card, trumpSuit, levelRank) === lead.door,
+      );
+      if (leadPairUnits(inDoor, trumpSuit, levelRank)
+        .some(unit => unit.slot > ourSlot)) {
+        return 0;
+      }
+      if (!canRuffWithTrump(hand, lead, trumpSuit, levelRank)) continue;
+      // 一对牌只能用「主牌对」毙 → 他能用的就是他手里最小的那对主牌
+      if (pairUnits[0] !== topPair) return 0;
+    }
+    if (!topPair || !isBigTrumpPair(topPair)) return 0;
+    forced = true;
+  }
+
+  return forced ? TOP_TRUMP_PAIR_BAIT_BONUS : 0;
 }
 
 export function splitBigPairPenalty(
