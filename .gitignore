@@ -32,3 +32,6 @@ npm-debug.log*
 .cache/
 .remote
 .examples/
+
+# 本地工具（Android Studio 安装包等，不入库）
+.studio/

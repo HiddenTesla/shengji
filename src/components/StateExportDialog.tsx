@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ExportLineEnding } from '../core/state.ts';
+import { copyText } from '../app/platform.ts';
 
 interface StateExportDialogProps {
   open: boolean;
@@ -62,30 +63,9 @@ export default function StateExportDialog({
   }, [open, onClose]);
 
   async function copyState() {
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      copied = true;
-    }
-    catch {
-      const area = document.createElement('textarea');
-      area.value = text;
-      area.style.position = 'fixed';
-      area.style.opacity = '0';
-      document.body.appendChild(area);
-      area.select();
-      try {
-        copied = document.execCommand('copy');
-      }
-      catch {
-        copied = false;
-      }
-      finally {
-        area.remove();
-      }
-    }
-    setCopyStatus(copied ? '✅ 已复制' : '复制失败，请手动选择文本复制');
-    window.setTimeout(() => setCopyStatus(''), 2000);
+    const copied = await copyText(text);
+    setCopyStatus(copied ? "✅ 已复制" : "复制失败，请手动选择文本复制");
+    window.setTimeout(() => setCopyStatus(""), 2000);
   }
 
   if (!open) return null;
