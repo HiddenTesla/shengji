@@ -46,8 +46,8 @@ export const ACE_DOOMED_BONUS = 70;
  *
  * 单墩搜索只看眼前：领一对副牌被对手压掉就是白送一墩（相对 −2000），
  * 所以 AI 一向不敢这样打。但实战里下面三种「弃对子」是有价值的：
- *   ① **以小对子钓对手的大对子**（尤其是一对 A）：换掉对手的控制牌，
- *      以后己方的牌才能收分；
+ *   ① **以小对子钓对手的大对子**（K 对 900；对 A 见 `ACE_PAIR_BAIT_BONUS`，
+ *      它要求本墩送分 ≤ 15 才生效）：换掉对手的控制牌，以后己方的牌才能收分；
  *   ② **对手接过牌权后没有强势副牌可打**（没有 AKK 之类的「A + 对子」组合、
  *      也没有拖拉机；单张 A、一对 A 不算强势）：送出去的这一墩换不到代价；
  *   ③ **手里有两对以上**：先送掉一对无分的，逼出对手唯一更大的对子，
@@ -55,8 +55,6 @@ export const ACE_DOOMED_BONUS = 70;
  * 只对副牌生效（主牌对子是吊主，另有规则）。
  * 「此墩将失分至少 20 分」（送出去的是 10 对 / K 对）要降权。
  */
-export const PAIR_LURE_ACE_BONUS = 1500;
-
 export const PAIR_LURE_KING_BONUS = 900;
 
 export const PAIR_WEAK_OPPONENT_BONUS = 1200;
@@ -188,5 +186,52 @@ export const LEVEL_TRUMP_HOLD_COST = 8;
 
 export const LEVEL_TRUMP_POINT_RELIEF = 4;
 
+/**
+ * 「多留一张王」的保留成本（大小王，同样只用于盖毙时挑主牌）。
+ *
+ * 王的次序（14 / 15）本来就高于级牌（12 / 13），所以出牌顺序必须是
+ * 主 A → 副级牌 → 主级牌 → 小王 → 大王。但级牌身上有 `LEVEL_TRUMP_HOLD_COST (+8)`，
+ * 王却一度没有任何附加成本，于是小王（14）被算得比一对副级牌（12 + 8 = 20）还「便宜」，
+ * AI 就会拿对小王去毙一墩只有 10~20 分的甩牌（`.examples/AI-误用对小王毙.jsonc`）。
+ * 加上这一项后：副级牌 20 < 主级牌 21 < 小王 30 < 大王 31。
+ */
+export const JOKER_TRUMP_HOLD_COST = 16;
+
 /** 枚举对子子集的上限（超过则保守地按「能毙」处理，不冒 2^n 的险） */
 export const RUFF_SELECTION_MAX_UNITS = 12;
+
+/**
+ * 「用小对子钓出对手最强主牌对」的领出加成（用户 2026-12 规则）。
+ *
+ * 领出一对（副牌或主牌）时，如果对手**只能用他们手里最强的那个主牌对子**才能压/毙
+ * （本例：对大王；大小王都已打出时降为级牌对），而且这一对本身的分数不超过
+ * `TOP_PAIR_BAIT_MAX_POINTS`，那么这个交换是值得的 —— 送出去的分很便宜，
+ * 换掉的却是对手仅有的控制牌。
+ *
+ * 取值 = 两张王的价值（`TRUMP_DRAW_VALUE × 2`），量级与「赢下一墩」（
+ * `TRICK_WIN_VALUE = 1000` + 墩分）相当，因此它只会压过那些只能赢 0~20 分的小墩，
+ * 不会去抢「必胜的 40 分对子」之类更划算的领出。
+ */
+export const TOP_TRUMP_PAIR_BAIT_BONUS = 2 * TRUMP_DRAW_VALUE;
+
+/** 触发「小对钓顶对」时，自己这一对最多能送出去的分（本例对♦10 = 20 分） */
+export const TOP_PAIR_BAIT_MAX_POINTS = 20;
+
+/**
+ * 「小对子钓出对手一对 A」的领出加成（用户 2026-12 规则，副牌版）。
+ *
+ * 用一对（还能被对 A 压过的）副牌对子主动送出去，逼掉对手该门唯一控制对子；
+ * 只要这一墩的**送分 ≤ `ACE_PAIR_BAIT_MAX_LOSS`（15 分）**就值得打。
+ * 量级与「赢下一墩」相当，不会去抢「必胜 40 分对子」之类的领出。
+ */
+export const ACE_PAIR_BAIT_BONUS = 2 * TRICK_WIN_VALUE;
+
+/** 「小对钓对 A」时本墩最多能送出的分（含我方被迫跟出的分） */
+export const ACE_PAIR_BAIT_MAX_LOSS = 15;
+
+/**
+ * 算「送分」时，对手跟出的 K 只按 5 分计：
+ * 对 A 走掉之后 K 就是该门最大的牌，对手白扔 K 对他自己也不划算，
+ * 不该按 10 分算作我们的损失。
+ */
+export const OPPONENT_K_LOSS_VALUE = 5;

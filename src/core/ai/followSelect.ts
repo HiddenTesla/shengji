@@ -12,6 +12,10 @@ import { keepDoorBossInFollow, makeFeedPointsOrder, partnerLikelyWins, worthKeep
 import { followOptionsFor } from "./followOptions.ts";
 import { overRuffFillCost } from "./ruff.ts";
 import { searchMultiTrick } from "./search.ts";
+
+/** 盖毙候选最多给几个（只保留成本最低的若干个，交给评分决定） */
+const MAX_CHEAP_RUFF_CANDIDATES = 3;
+
 /**
  * 「最省盖毙」候选：自己断门、对手已经用主牌毙了这墩时，
  * 用「刚好够牌型、又最便宜」的主牌盖过去。
@@ -23,25 +27,28 @@ import { searchMultiTrick } from "./search.ts";
  *   1. 领出无对子（比顶张）→ 挑「刚好压过」的那张 + 其余最便宜；
  *   2. 领出含对子 / 拖拉机（比顶对、顶拖）→ 枚举主牌对子子集，
  *      筛出 `pairs >= lead.pairs` 且拖拉机结构能覆盖的，其余用最便宜的主牌补齐；
- * 最后只保留真能 `beats` 当前最大的，取牌力总和最小的一个（牌力见 `overRuffFillCost`）。
+ * 只保留真能 `beats` 当前最大的，按牌力总和（见 `overRuffFillCost`）从低到高，
+ * **返回多个**（最多 `MAX_CHEAP_RUFF_CANDIDATES` 个）：成本模型只是个近似
+ * （王的保留成本、级牌保留成本都是估的），真正的取舍交给搜索评分。
+ * 只返回一个时，模型一旦把「对小王」算得比「一对级牌」便宜，AI 就没有别的选择。
  */
-export function cheapestOverRuffFollow(
+export function cheapestRuffFollows(
   state: PlayState,
   hands: Hands,
   player: PlayerPosition,
   lead: HandShape,
   trumpSuit: Suit | null,
   levelRank: Rank,
-): Card[] | null {
-  if (lead.door === null || lead.door === "trump") return null;
+): Card[][] {
+  if (lead.door === null || lead.door === "trump") return [];
   const hand = hands[player];
   // 该门还有牌就必须跟这一门（混门只能垫牌，毙不了）
   if (hand.some(card => doorOf(card, trumpSuit, levelRank) === lead.door)) {
-    return null;
+    return [];
   }
   // 队友已经最大 → 不需要盖
   const tableBest = bestPlayOf(state.trick.plays, lead, trumpSuit, levelRank);
-  if (!tableBest || teamOf(tableBest.player) === teamOf(player)) return null;
+  if (!tableBest || teamOf(tableBest.player) === teamOf(player)) return [];
 
   const fillCost = (card: Card) => overRuffFillCost(card, trumpSuit, levelRank);
   const byFill = (a: Card, b: Card) =>
@@ -50,7 +57,7 @@ export function cheapestOverRuffFollow(
   const trumps = hand
     .filter(card => doorOf(card, trumpSuit, levelRank) === "trump")
     .sort(byFill);
-  if (trumps.length < lead.count) return null;
+  if (trumps.length < lead.count) return [];
 
   const accept = (play: Card[]) =>
     validateFollow(hand, lead, play, trumpSuit, levelRank).ok
@@ -66,20 +73,20 @@ export function cheapestOverRuffFollow(
     const enough = trumps
       .filter(card => slotOf(card, trumpSuit, levelRank) > bestTop)
       .sort(byFill)[0];
-    if (!enough) return null;
+    if (!enough) return [];
     const fill = trumps
       .filter(card => card.id !== enough.id)
       .slice(0, lead.count - 1);
-    if (fill.length < lead.count - 1) return null;
-    return accept([...fill, enough]);
+    if (fill.length < lead.count - 1) return [];
+    const play = accept([...fill, enough]);
+    return play ? [play] : [];
   }
 
   // 领出含对子 / 拖拉机：结构必须「带够」，再拿最便宜的主牌补齐
   const units = leadPairUnits(trumps, trumpSuit, levelRank);
-  if (units.length > RUFF_SELECTION_MAX_UNITS) return null;
+  if (units.length > RUFF_SELECTION_MAX_UNITS) return [];
 
-  let best: Card[] | null = null;
-  let bestCost = Infinity;
+  const found: { cost: number; play: Card[] }[] = [];
   for (let mask = 0; mask < (1 << units.length); mask++) {
     const chosen: LeadPairUnit[] = [];
     for (let i = 0; i < units.length; i++) {
@@ -98,12 +105,32 @@ export function cheapestOverRuffFollow(
     const play = accept([...picked, ...fill]);
     if (!play) continue;
     const cost = play.reduce((sum, card) => sum + fillCost(card), 0);
-    if (cost < bestCost) {
-      bestCost = cost;
-      best = play;
-    }
+    found.push({ cost, play });
   }
-  return best;
+
+  found.sort((a, b) => a.cost - b.cost);
+  const result: Card[][] = [];
+  const seen = new Set<string>();
+  for (const { play } of found) {
+    const key = play.map(card => card.id).sort().join("|");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(play);
+    if (result.length >= MAX_CHEAP_RUFF_CANDIDATES) break;
+  }
+  return result;
+}
+
+/** `cheapestRuffFollows` 的首选（成本最低的那个） */
+export function cheapestOverRuffFollow(
+  state: PlayState,
+  hands: Hands,
+  player: PlayerPosition,
+  lead: HandShape,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): Card[] | null {
+  return cheapestRuffFollows(state, hands, player, lead, trumpSuit, levelRank)[0] ?? null;
 }
 
 /**
@@ -167,11 +194,12 @@ export function chooseScoredFollow(
     fallback, hand, lead, hands, player, trumpSuit, levelRank,
   ));
 
-  // 盖毙：对手已经毙了这墩、自己断门 → 补一个「最省盖毙」候选（不拿大王顶替）
-  const overRuff = cheapestOverRuffFollow(
+  // 盖毙：对手已经毙了这墩、自己断门 → 补上几个「最省盖毙」候选（不拿大王顶替）
+  for (const overRuff of cheapestRuffFollows(
     state, hands, player, lead, trumpSuit, levelRank,
-  );
-  if (overRuff) candidates.push(overRuff);
+  )) {
+    candidates.push(overRuff);
+  }
 
   if (partnerLikelyWins(state, hands, player, lead, trumpSuit, levelRank)) {
     candidates.push(chooseFollow(

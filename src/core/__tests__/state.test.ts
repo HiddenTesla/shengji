@@ -292,6 +292,22 @@ it("keeps play history and bid history optional (old format still parses)", () =
   expectEqual(parsed.playState.tricks.length, 0);
 });
 
+it("ignores a non-string comment (JSON object) on import", () => {
+  // 手写局面（如 .examples、fixtures）里的 comment 可能是对象，导入端完全不读它
+  const document = {
+    ...EMPTY_TRICK_STATE,
+    comment: {
+      phenomenon: "旧 AI 用对小王毙",
+      reason: "盖毙成本计算",
+    },
+  };
+  const parsed = parseGameState(JSON.stringify(document));
+  expectEqual(parsed.banker, "S");
+  // 字符串 / 数组 / 缺省 同样不影响
+  expectEqual(parseGameState(JSON.stringify({ ...document, comment: ["a", "b"] })).banker, "S");
+  expectEqual(parseGameState(JSON.stringify({ ...document, comment: null })).banker, "S");
+});
+
 it("round-trips play history / bid history and can replay for undo", () => {
   const snapshot = buildStateSnapshot(exportInput({
     banker: PlayerPosition.South,

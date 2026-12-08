@@ -25,6 +25,8 @@ try {
     platform: 'node',
     target: 'node20',
     logLevel: 'warning',
+    // 回归局面是 .jsonc（带注释 / 尾逗号），按文本导入交给 parseGameState
+    loader: { '.jsonc': 'text' },
   });
   ({ result } = await import(pathToFileURL(outFile).href));
 } finally {
