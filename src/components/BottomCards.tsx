@@ -50,7 +50,7 @@ export default function BottomCards({
       {/* 说明 */}
       <div className="bottom-cards__info">
         <div className="bottom-cards__title">
-          庄家（{POSITION_NAME_ZH[banker]}家）埋底
+          {POSITION_NAME_ZH[banker]}家埋底
         </div>
         <div className="bottom-cards__hint">
           {auto

@@ -28,8 +28,15 @@ interface TableCenterProps {
   isPlaying: boolean;
   isRoundEnd: boolean;
   isDealing: boolean;
+  /** 炒地皮：发牌刚结束、即将拿底牌的短暂停顿 */
+  isDealEnding: boolean;
   isBidding: boolean;
   isBurying: boolean;
+  /** 炒地皮 · 反主（炒底）阶段 */
+  isRobbing: boolean;
+  /** 当前被询问是否反主的玩家 */
+  robTurn: PlayerPosition | null;
+  robTurnIsAuto: boolean;
   autoPaused: boolean;
   /** 北家报主栏是否存在（存在时标题让位） */
   hasNorthBidBar: boolean;
@@ -38,7 +45,9 @@ interface TableCenterProps {
   levelRank: Rank;
   bidSeconds: number;
   flipping: boolean;
-  bankerIsAuto: boolean;
+  burierIsAuto: boolean;
+  /** 实际埋底的人（炒地皮可能不是庄家） */
+  burier: PlayerPosition | null;
   banker: PlayerPosition | null;
   selectedCount: number;
   playState: PlayState | null;
@@ -46,6 +55,8 @@ interface TableCenterProps {
   levels: LevelBoard;
   laps: LapBoard;
   levelSettlement: LevelSettlement | null;
+  /** 等级判定实际使用的闲家分数（与实际得分不同时用于说明） */
+  levelPoints: number | null;
   buriedCards: Card[];
   /** 原始底牌（bottomRef.current）：翻底逐张展示用 */
   bottom: Card[];
@@ -67,8 +78,12 @@ export default function TableCenter({
   isPlaying,
   isRoundEnd,
   isDealing,
+  isDealEnding,
   isBidding,
   isBurying,
+  isRobbing,
+  robTurn,
+  robTurnIsAuto,
   autoPaused,
   hasNorthBidBar,
   bidState,
@@ -76,7 +91,8 @@ export default function TableCenter({
   levelRank,
   bidSeconds,
   flipping,
-  bankerIsAuto,
+  burierIsAuto,
+  burier,
   banker,
   selectedCount,
   playState,
@@ -84,6 +100,7 @@ export default function TableCenter({
   levels,
   laps,
   levelSettlement,
+  levelPoints,
   buriedCards,
   bottom,
   flipCount,
@@ -143,17 +160,30 @@ export default function TableCenter({
 
       {/* 阶段提示：无边框（牌桌上方不再有框框）
           出牌阶段的「托管已暂停」用浮层显示：不占布局，避免把下方按钮顶走 */}
-      {(isDealing || isBidding || isBurying || autoPaused) && (
+      {(isDealing || isBidding || isBurying || isRobbing || autoPaused) && (
         <div className={isPlaying ? "phase-hint phase-hint--floating" : "phase-hint"}>
           {isDealing && (
             <div>
-              发牌中… 可抢亮
-              {bidState.current && (
-                <span className="phase-hint__inline">
-                  · 当前主牌：{trumpOfDeclaration(bidState.current)}
-                  （{POSITION_NAME_ZH[bidState.current.player]}）
-                </span>
-              )}
+              {isDealEnding
+                ? (
+                  <span className="phase-hint__gold">
+                    发牌结束
+                    {bidState.current
+                      ? ` · 即将由 ${POSITION_NAME_ZH[banker ?? bidState.current.player]}家拿底牌…`
+                      : " · 即将翻底定主…"}
+                  </span>
+                )
+                : (
+                  <>
+                    发牌中… 可抢亮
+                    {bidState.current && (
+                      <span className="phase-hint__inline">
+                        · 当前主牌：{trumpOfDeclaration(bidState.current)}
+                        （{POSITION_NAME_ZH[bidState.current.player]}）
+                      </span>
+                    )}
+                  </>
+                )}
             </div>
           )}
           {isBidding && (
@@ -184,11 +214,29 @@ export default function TableCenter({
           )}
           {isBurying && (
             <div className="phase-hint__gold">
-              {bankerIsAuto
+              {burierIsAuto
                 ? autoPaused
-                  ? "庄家托管（已暂停，点「继续托管」恢复）"
-                  : "庄家托管，自动埋底中…"
-                : `请选 ${BOTTOM_COUNT} 张埋入底牌（已选 ${selectedCount} 张）`}
+                  ? "埋底托管（已暂停，点「继续托管」恢复）"
+                  : "埋底托管，自动埋底中…"
+                : `请 ${burier ? `${POSITION_NAME_ZH[burier]}家` : ""} 选 ${BOTTOM_COUNT} 张埋入底牌（已选 ${selectedCount} 张）`}
+              {burier !== null && banker !== null && burier !== banker && (
+                <span className="phase-hint__detail">
+                  （庄家仍为 {POSITION_NAME_ZH[banker]}家）
+                </span>
+              )}
+            </div>
+          )}
+          {isRobbing && (
+            <div className="phase-hint__gold">
+              🔥 炒底：{robTurn ? `${POSITION_NAME_ZH[robTurn]}家` : "其他玩家"}
+              {robTurnIsAuto
+                ? " 正在决定是否反主…"
+                : " 是否反主？（用更大的对子反主，或点「不反主」）"}
+              {bidState.current && (
+                <span className="phase-hint__detail">
+                  （当前主牌：{trumpOfDeclaration(bidState.current)}）
+                </span>
+              )}
             </div>
           )}
           {autoPaused && (
@@ -221,6 +269,7 @@ export default function TableCenter({
           levels={levels}
           laps={laps}
           levelSettlement={levelSettlement}
+          levelPoints={levelPoints}
           onViewPlayLog={onViewPlayLog}
           onViewInitialHands={onViewInitialHands}
           onNextRound={onNextRound}

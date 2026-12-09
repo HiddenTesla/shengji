@@ -32,7 +32,11 @@ import {
 import { beats, judgePlays } from './trick.ts';
 import {
   type BottomSettlement,
+  type CounterBottomSettlement,
   accumulate,
+  bottomMultiplier,
+  bottomTractorLength,
+  isDefender,
   settleBottom,
   trickPoints,
 } from './scoring.ts';
@@ -348,6 +352,11 @@ export function collectTrick(
   bottomCards: Card[],
   trumpSuit: Suit | null,
   levelRank: Rank,
+  /**
+   * 炒地皮可选规则：庄家方反抠底。
+   * enabled = 规则开启；burier = 最终埋底的人（闲家埋底才生效）。
+   */
+  counterBottom?: { enabled: boolean; burier: PlayerPosition | null } | null,
 ): PlayResult {
   const winner = state.trick.winner ?? state.trick.leadPlayer;
   const cards = state.trick.plays.flatMap(p => p.cards);
@@ -372,10 +381,35 @@ export function collectTrick(
   );
 
   // 最后一墩：结算抠底（闲家赢 → 底牌分 × 倍数 计入闲家得分）
-  const bottom = roundOver
+  let bottom = roundOver
     ? settleBottom(collected, bottomCards, state.banker, trumpSuit, levelRank)
     : null;
-  const defendingPoints = score.defendingPoints + (bottom?.points ?? 0);
+  // 炒地皮可选规则：闲家埋底 + 末墩庄家方大出 → 庄家方反抠底（从闲家得分扣除）
+  let counterPoints = 0;
+  if (bottom
+    && counterBottom?.enabled
+    && counterBottom.burier !== null
+    && isDefender(counterBottom.burier, state.banker)
+    && bottom.winner !== null
+    && !bottom.taken) {
+    const leadPlay = collected.plays.find(p => p.player === collected.leadPlayer);
+    const tractorLength = leadPlay
+      ? bottomTractorLength(leadPlay.cards, trumpSuit, levelRank)
+      : 0;
+    const multiplier = bottomMultiplier(tractorLength);
+    const bottomCardPoints = trickPoints(bottomCards);
+    const points = bottomCardPoints * multiplier;
+    const counter: CounterBottomSettlement = {
+      tractorLength,
+      multiplier,
+      bottomCardPoints,
+      points,
+    };
+    bottom = { ...bottom, counter };
+    counterPoints = points;
+  }
+  // 反抠底可以扣成负分（无下限）；正分也不在得分上封顶，只影响升级判定
+  const defendingPoints = score.defendingPoints + (bottom?.points ?? 0) - counterPoints;
 
   return {
     hands,

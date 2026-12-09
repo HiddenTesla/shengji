@@ -114,6 +114,12 @@
     color: rgba(255, 255, 255, 0.75);
     background: rgba(255, 255, 255, 0.12);
   }
+
+  &--counter {
+    font-weight: 700;
+    color: #2b1d00;
+    background: $color-gold;
+  }
 }
 
 .settlement__cards {

@@ -2,7 +2,13 @@
 // 「自定义规则」只读说明弹窗（从 App.tsx 拆出）
 // ============================================================
 
-import { type Rank, RANK_NAME, type RuleOptions } from "../../core/types.ts";
+import {
+  GAME_VARIANT_CHAODIPI,
+  GAME_VARIANT_NAMES,
+  type Rank,
+  RANK_NAME,
+  type RuleOptions,
+} from "../../core/types.ts";
 import ConfirmDialog from "../ConfirmDialog.tsx";
 
 interface RulesDialogProps {
@@ -31,10 +37,24 @@ export default function RulesDialog({
     >
       <div className="rules-dialog__list">
         {[{
+          name: "玩法",
+          value: GAME_VARIANT_NAMES[rules.variant],
+          desc: "常规升级：庄家埋底、反主只换主牌。"
+            + "炒地皮：发牌阶段亮主后只能自保；庄家埋底后其他玩家可轮流反主（炒底），"
+            + "反主者拿走上一家埋的 8 张底牌重新埋底，庄家不变；闲家得分上限 200。",
+        }, {
           name: "初始等级",
           value: `打 ${RANK_NAME[startLevel]}`,
           desc: "新开一局时南北与东西双方都从这个级牌开始打，可选 2 – A，默认打 2。"
             + "只决定「新的一局」的起点，之后按升级结果继续。",
+        }, {
+          name: "闲家埋底时庄家反抠底",
+          value: rules.variant === GAME_VARIANT_CHAODIPI
+            ? rules.chaodipiCounterBottom ? "开启" : "关闭"
+            : "仅炒地皮",
+          desc: "炒地皮可选规则：若最终底牌由闲家埋，且末墩庄家方（庄家或其対家）大出，"
+            + "则视为庄家方反抠底成功，按常规抠底倍数从闲家得分中扣除相应分值。"
+            + "常规升级玩法下不可用。",
         }, {
           name: "允许反自己亮的主",
           value: rules.allowSelfOverride ? "开启" : "关闭",
