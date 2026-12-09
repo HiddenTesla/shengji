@@ -32,6 +32,7 @@ import {
   decisiveBottomIndex,
   determineTrumpFromBottom,
   getPossibleDeclarations,
+  isSelfOverride,
   robbingQueue,
 } from "./core/bidding.ts";
 import { aiChooseBury, countPoints } from "./core/bury.ts";
@@ -637,10 +638,17 @@ function App() {
     setTrumpSuit(decl.suit);
     // 桌面中央的报主泡泡：只做提示，**不打断发牌**
     declareToastSeqRef.current += 1;
+    // 自己同花色「单张 → 对子」属于自保，不是反主
+    const prevDecl = prev.current;
+    const toastAction: DeclareToast["action"] = prevDecl === null
+      ? "亮主"
+      : (prevDecl.player === decl.player && !isSelfOverride(decl, prevDecl))
+        ? "自保"
+        : "反主";
     setDeclareToast({
       seq: declareToastSeqRef.current,
       player: decl.player,
-      action: prev.current ? "反主" : "亮主",
+      action: toastAction,
       suit: decl.suit,
       strength: decl.strength,
       count: decl.cardIds.length,

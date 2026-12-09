@@ -49,8 +49,8 @@ export interface DeclareToast {
   /** 自增序号：同一个泡泡内容重复出现时也能重播动画 */
   seq: number;
   player: PlayerPosition;
-  /** 亮主 = 首次报主；反主 = 盖过已有声明 */
-  action: "亮主" | "反主";
+  /** 亮主 = 首次报主；反主 = 盖过已有声明；自保 = 自己同花色单张补成对子 */
+  action: "亮主" | "反主" | "自保";
   suit: Suit | null;
   strength: BidStrength;
   /** 报主用了几张牌（1 张 / 一对 / 对王） */

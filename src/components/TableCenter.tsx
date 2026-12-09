@@ -115,6 +115,19 @@ export default function TableCenter({
   onViewInitialHands,
   onNextRound,
 }: TableCenterProps) {
+  /** 当前声明的性质：亮主 / 反主 / 自保（自己同花色单张 → 对子） */
+  const declareAction = (() => {
+    const cur = bidState.current;
+    if (cur === null || cur.suit === null) return "";
+    const prevDecl = bidState.history[bidState.history.length - 2] ?? null;
+    if (prevDecl !== null
+      && prevDecl.player === cur.player
+      && prevDecl.suit === cur.suit
+      && cur.strength > prevDecl.strength) {
+      return "自保";
+    }
+    return cur.strength === BidStrength.Pair ? "反主" : "亮主";
+  })();
   return (
     <div className="table__center">
       {/* 报主泡泡：有人亮主 / 反主时在桌面中央弹一下（不占布局、不打断发牌） */}
@@ -198,11 +211,7 @@ export default function TableCenter({
                         <span className="phase-hint__detail">
                           （当前 {POSITION_NAME_ZH[bidState.current.player]}家：
                           {trumpOfDeclaration(bidState.current)}
-                          {" "}{bidState.current.suit === null
-                            ? ""
-                            : bidState.current.strength === BidStrength.Pair
-                              ? "反主"
-                              : "亮主"}）
+                          {" "}{declareAction}）
                         </span>
                       )
                       : (
