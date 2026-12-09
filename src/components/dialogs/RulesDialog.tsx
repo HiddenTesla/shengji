@@ -4,7 +4,6 @@
 
 import {
   GAME_VARIANT_CHAODIPI,
-  GAME_VARIANT_NAMES,
   type Rank,
   RANK_NAME,
   type RuleOptions,
@@ -37,10 +36,10 @@ export default function RulesDialog({
     >
       <div className="rules-dialog__list">
         {[{
-          name: "玩法",
-          value: GAME_VARIANT_NAMES[rules.variant],
-          desc: "常规升级：庄家埋底、反主只换主牌。"
-            + "炒地皮：发牌阶段亮主后只能自保；庄家埋底后其他玩家可轮流反主（炒底），"
+          name: "炒地皮",
+          value: rules.variant === GAME_VARIANT_CHAODIPI ? "开启" : "关闭",
+          desc: "关闭 = 常规升级：庄家埋底、反主只换主牌。"
+            + "开启 = 炒地皮：发牌阶段亮主后只能自保；庄家埋底后其他玩家可轮流反主（炒底），"
             + "反主者拿走上一家埋的 8 张底牌重新埋底，庄家不变；闲家得分上限 200。",
         }, {
           name: "初始等级",
