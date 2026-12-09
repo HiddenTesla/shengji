@@ -164,6 +164,27 @@ describe("炒地皮 · 炒底队列", () => {
     );
   });
 
+  it("庄家埋底后不能立即反（叫品不是庄家亮的时候也一样）", () => {
+    // 南家坐庄（埋底人），东家亮主：南家不能反自己刚埋的底
+    const current = decl(PlayerPosition.East, Suit.Heart, BidStrength.Pair);
+    expectEqual(
+      robbingQueue(PlayerPosition.South, current),
+      [PlayerPosition.North, PlayerPosition.West],
+    );
+    // 换成西家坐庄、东家亮主，同样不包含埋底人
+    expectEqual(
+      robbingQueue(PlayerPosition.West, current),
+      [PlayerPosition.South, PlayerPosition.North],
+    );
+  });
+
+  it("别人反主并埋底后，庄家可以再反", () => {
+    // 北家反主后埋底：队列里重新出现庄家南家（以及另一个闲家）
+    const current = decl(PlayerPosition.North, Suit.Spade, BidStrength.Pair);
+    const queue = robbingQueue(PlayerPosition.North, current);
+    expectTrue(queue.includes(PlayerPosition.South), "庄家（非亮主者）应能等到反主机会");
+  });
+
   it("没有叫品（翻底定主）时不进入炒底", () => {
     expectEqual(robbingQueue(PlayerPosition.East, null), []);
   });

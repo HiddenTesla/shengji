@@ -221,8 +221,13 @@ export function canDeclareWhileDealing(
 }
 
 /**
- * 炒底皮的出手顺序：从埋底者的下家开始，跳过当前的叫品持有者
- * （自己不能反自己），其余三家依次获得一次反主机会。
+ * 炒地皮的出手顺序：从埋底者的下家开始，跳过
+ *   1) 埋底者本人（不能反自己刚埋的底牌）；
+ *   2) 当前叫品持有者（自己不能反自己）。
+ * 其余玩家依次获得一次反主机会。
+ *
+ * 注意「埋底者」与「叫品持有者」可能不是同一人（指定庄家 / 抢庄局里庄家不是亮主者）：
+ * 此时庄家埋完底**不能立即反**，要等别人反主、且轮到自己时才能反。
  */
 export function robbingQueue(
   burier: PlayerPosition,
@@ -232,7 +237,7 @@ export function robbingQueue(
   const queue: PlayerPosition[] = [];
   let pos = nextPlayer(burier);
   for (let i = 0; i < ALL_POSITIONS.length; i++) {
-    if (pos !== current.player) queue.push(pos);
+    if (pos !== burier && pos !== current.player) queue.push(pos);
     pos = nextPlayer(pos);
   }
   return queue;
