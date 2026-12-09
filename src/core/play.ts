@@ -352,8 +352,6 @@ export function collectTrick(
   bottomCards: Card[],
   trumpSuit: Suit | null,
   levelRank: Rank,
-  /** 闲家得分上限（炒地皮 = 200；null / 省略 = 不封顶） */
-  defendingCap: number | null = null,
   /**
    * 炒地皮可选规则：庄家方反抠底。
    * enabled = 规则开启；burier = 最终埋底的人（闲家埋底才生效）。
@@ -410,11 +408,8 @@ export function collectTrick(
     bottom = { ...bottom, counter };
     counterPoints = points;
   }
-  // 反抠底可以扣成负分（无下限）；正分仍受 defendingCap 封顶
-  const rawDefending = score.defendingPoints + (bottom?.points ?? 0) - counterPoints;
-  const defendingPoints = defendingCap !== null
-    ? Math.min(rawDefending, defendingCap)
-    : rawDefending;
+  // 反抠底可以扣成负分（无下限）；正分也不在得分上封顶，只影响升级判定
+  const defendingPoints = score.defendingPoints + (bottom?.points ?? 0) - counterPoints;
 
   return {
     hands,

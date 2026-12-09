@@ -55,6 +55,8 @@ interface TableCenterProps {
   levels: LevelBoard;
   laps: LapBoard;
   levelSettlement: LevelSettlement | null;
+  /** 等级判定实际使用的闲家分数（与实际得分不同时用于说明） */
+  levelPoints: number | null;
   buriedCards: Card[];
   /** 原始底牌（bottomRef.current）：翻底逐张展示用 */
   bottom: Card[];
@@ -98,6 +100,7 @@ export default function TableCenter({
   levels,
   laps,
   levelSettlement,
+  levelPoints,
   buriedCards,
   bottom,
   flipCount,
@@ -266,6 +269,7 @@ export default function TableCenter({
           levels={levels}
           laps={laps}
           levelSettlement={levelSettlement}
+          levelPoints={levelPoints}
           onViewPlayLog={onViewPlayLog}
           onViewInitialHands={onViewInitialHands}
           onNextRound={onNextRound}

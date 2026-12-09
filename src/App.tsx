@@ -990,7 +990,12 @@ function App() {
         points: state.bottom.points,
       };
     }
-    const settlement = settleLevel(state.defendingPoints, state.banker, levels);
+    const settlement = settleLevel(
+      state.defendingPoints,
+      state.banker,
+      levels,
+      rulesRef.current.variant === GAME_VARIANT_CHAODIPI ? CHAODIPI_SCORE_CAP : null,
+    );
     record.result = {
       defendingPoints: state.defendingPoints,
       bankerPoints: state.bankerPoints,
@@ -1056,7 +1061,6 @@ function App() {
         buriedCardsRef.current,
         trumpSuitRef.current,
         levelRank,
-        rulesRef.current.variant === GAME_VARIANT_CHAODIPI ? CHAODIPI_SCORE_CAP : null,
         {
           enabled: rulesRef.current.variant === GAME_VARIANT_CHAODIPI
             && rulesRef.current.chaodipiCounterBottom,
@@ -1415,7 +1419,18 @@ function App() {
 
   // 本局等级结算（含周目：升过 A → 周目 +1、级牌从 2 重新开始并累加剩余级数）
   const levelSettlement = isRoundEnd && playState && banker
-    ? settleLevel(playState.defendingPoints, banker, levels)
+    ? settleLevel(
+      playState.defendingPoints,
+      banker,
+      levels,
+      rules.variant === GAME_VARIANT_CHAODIPI ? CHAODIPI_SCORE_CAP : null,
+    )
+    : null;
+  /** 等级判定实际使用的闲家分数（炒地皮封顶 ±200；显示仍用实际分数） */
+  const levelPoints = playState
+    ? rules.variant === GAME_VARIANT_CHAODIPI
+      ? Math.max(-200, Math.min(playState.defendingPoints, 200))
+      : playState.defendingPoints
     : null;
 
   // ---- 下一局：应用升级结果（新级牌 / 新庄家 / 周目）后重新发牌 ----
@@ -1993,6 +2008,7 @@ function App() {
           levels={levels}
           laps={laps}
           levelSettlement={levelSettlement}
+          levelPoints={levelPoints}
           buriedCards={buriedCards}
           bottom={bottomRef.current}
           flipCount={flipCount}

@@ -37,6 +37,8 @@ interface RoundSettlementProps {
   laps: LapBoard;
   /** 等级结算（升几级 / 换庄 / 周目） */
   levelSettlement: LevelSettlement | null;
+  /** 等级判定实际使用的闲家分数（与实际得分不同时显示说明） */
+  levelPoints?: number | null;
   /** 点击「完整日志」：由 App 打开本局日志（可导出 JSON / JSONC） */
   onViewPlayLog: () => void;
   /** 点击「初始手牌」（四家发牌时的手牌，可切换埋底前 / 埋底后）；未提供则不显示按钮 */
@@ -55,6 +57,7 @@ export default function RoundSettlement({
   levels,
   laps,
   levelSettlement,
+  levelPoints,
   onViewPlayLog,
   onViewInitialHands,
   onNextRound,
@@ -187,7 +190,10 @@ export default function RoundSettlement({
           <span className="settlement__divider" />
           <div className="settlement__level">
             <div className="settlement__level-title">
-              📈 升级判定 · 闲家方 {defendingPoints} 分 →
+              📈 升级判定 · 闲家方 {defendingPoints} 分
+              {levelPoints !== null && levelPoints !== undefined
+                && levelPoints !== defendingPoints && `（等级按 ${levelPoints} 分计算）`}
+              →
               {levelSettlement.side === 'banker' ? ' 庄家连庄' : ' 闲家上台（换庄）'}
             </div>
             <div className={levelLineClass}>

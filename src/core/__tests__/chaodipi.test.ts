@@ -169,8 +169,8 @@ describe("炒地皮 · 炒底队列", () => {
   });
 });
 
-describe("炒地皮 · 闲家得分 200 封顶", () => {
-  it("超过 200 拉平为 200；不传上限则不封顶", () => {
+describe("炒地皮 · 闲家得分显示实际值", () => {
+  it("超过 200 也显示实际分数（不在得分上封顶）", () => {
     const bankers = PlayerPosition.East;
     const plays = [
       { player: PlayerPosition.South, cards: [card(Suit.Spade, Rank.King, 0), card(Suit.Spade, Rank.Five, 0)], handType: HandType.Pair },
@@ -208,10 +208,16 @@ describe("炒地皮 · 闲家得分 200 封顶", () => {
       card(Suit.Diamond, Rank.Ten, 0), card(Suit.Diamond, Rank.Ten, 1),
     ];
     const hands = { E: [], S: [], W: [], N: [] };
-    const uncapped = collectTrick(hands, state, bottom, null, Rank.Two);
-    expectTrue(uncapped.state.defendingPoints > 200, "不封顶时应超过 200");
-    const capped = collectTrick(hands, state, bottom, null, Rank.Two, 200);
-    expectEqual(capped.state.defendingPoints, 200, "封顶后应为 200");
+    const result = collectTrick(hands, state, bottom, null, Rank.Two);
+    expectEqual(result.state.defendingPoints, 220, "应显示实际分数 220");
+  });
+
+  it("等级判定按 200 分封顶（只升 3 级）", () => {
+    expectEqual(calculateLevelChange(220, 200).steps, 3);
+    expectEqual(calculateLevelChange(240, 200).steps, 3);
+    expectEqual(calculateLevelChange(300, 200).side, "defender");
+    expectEqual(calculateLevelChange(300, 200).steps, 3);
+    expectEqual(calculateLevelChange(300, null).steps, 5, "不封顶时按 300 算");
   });
 });
 
@@ -262,7 +268,7 @@ describe("炒地皮 · 闲家埋底时庄家反抠底", () => {
   it("闲家埋底 + 末墩庄家方大出 → 从闲家得分扣除底分×倍数", () => {
     const result = collectTrick(
       hands, lastTrickState(PlayerPosition.East, 200), bottomTens(), null, Rank.Two,
-      null, enabled,
+      enabled,
     );
     // 底分 80，领出无对子 → ×2 = 160
     expectEqual(result.state.bottom?.counter?.points, 160);
@@ -273,7 +279,7 @@ describe("炒地皮 · 闲家埋底时庄家反抠底", () => {
   it("可以扣到负分（无下限）", () => {
     const result = collectTrick(
       hands, lastTrickState(PlayerPosition.East, 0), bottomTens(), null, Rank.Two,
-      null, enabled,
+      enabled,
     );
     expectEqual(result.state.defendingPoints, -160);
   });
@@ -281,14 +287,14 @@ describe("炒地皮 · 闲家埋底时庄家反抠底", () => {
   it("规则关闭 / 庄家方自己埋底 时不反抠", () => {
     const disabled = collectTrick(
       hands, lastTrickState(PlayerPosition.East, 200), bottomTens(), null, Rank.Two,
-      null, { enabled: false, burier: PlayerPosition.South },
+      { enabled: false, burier: PlayerPosition.South },
     );
     expectEqual(disabled.state.defendingPoints, 200);
     expectEqual(disabled.state.bottom?.counter ?? null, null, "关闭时无 counter");
 
     const bankerBuried = collectTrick(
       hands, lastTrickState(PlayerPosition.East, 200), bottomTens(), null, Rank.Two,
-      null, { enabled: true, burier: PlayerPosition.East },
+      { enabled: true, burier: PlayerPosition.East },
     );
     expectEqual(bankerBuried.state.defendingPoints, 200);
     expectEqual(bankerBuried.state.bottom?.counter ?? null, null, "庄家方埋底不反抠");
@@ -297,7 +303,7 @@ describe("炒地皮 · 闲家埋底时庄家反抠底", () => {
   it("末墩闲家方大出时仍是正常抠底，不反抠", () => {
     const result = collectTrick(
       hands, lastTrickState(PlayerPosition.South, 0), bottomTens(), null, Rank.Two,
-      null, enabled,
+      enabled,
     );
     expectTrue(result.state.bottom?.taken === true, "闲家抠底");
     expectEqual(result.state.bottom?.counter ?? null, null, "不反抠");
