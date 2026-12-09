@@ -294,27 +294,36 @@ function App() {
     snapPhase: GamePhase,
   ) {
     const rec = logRef.current;
-    // 必须在 setHistory 之前取值：updater 是延迟执行的，届时日志已经写入了这一手
+    // 必须在 setHistory 之前取值：updater 是延迟执行的，届时日志 / 底牌已经被这一步改动
+    // （尤其 bottomRef 会被 applyBury 覆盖成新埋的底牌，撤销后「底」标记会标错牌）
     const logTricks = rec?.tricks.length ?? 0;
     const logLastPlays = rec && rec.tricks.length > 0
       ? rec.tricks[rec.tricks.length - 1].plays.length
       : 0;
+    const snapBuriedCards = buriedCardsRef.current;
+    const snapBottom = bottomRef.current;
+    const snapBurier = burierRef.current;
+    const snapRobQueue = robQueueRef.current;
+    const snapBidState = bidStateRef.current;
+    const snapTrumpSuit = trumpSuitRef.current;
+    const snapBottomTrump = bottomTrumpRef.current;
+    const snapLogTrump = rec?.trump;
     setHistory(prev => [...prev, {
       kind,
       manual,
       hands: snapHands,
       playState: snapPlayState,
       phase: snapPhase,
-      buriedCards: buriedCardsRef.current,
-      bottom: bottomRef.current,
-      burier: burierRef.current,
-      robQueue: robQueueRef.current,
-      bidState: bidStateRef.current,
-      trumpSuit: trumpSuitRef.current,
-      bottomTrump: bottomTrumpRef.current,
+      buriedCards: snapBuriedCards,
+      bottom: snapBottom,
+      burier: snapBurier,
+      robQueue: snapRobQueue,
+      bidState: snapBidState,
+      trumpSuit: snapTrumpSuit,
+      bottomTrump: snapBottomTrump,
       logTricks,
       logLastPlays,
-      logTrump: logRef.current?.trump,
+      logTrump: snapLogTrump,
     }]);
   }
 
