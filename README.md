@@ -64,6 +64,8 @@ npx serve dist              # 最简单的临时服务器
 | `npm run preview` | 预览 `dist/` |
 | `npm test` | 运行规则引擎测试（自建极简 runner，见 `scripts/run-tests.mjs`） |
 | `npm run lint` / `npm run fix` | 代码风格检查 / 自动修复 |
+| `npm run apk` | 构建网页资源并打包 debug APK（bash 脚本，见下） |
+| `npm run apk:release` | 同上，release 变体 |
 
 ---
 
@@ -106,27 +108,41 @@ Unsupported class file major version 69
 sdk.dir=C\:\\Users\\<你>\\AppData\\Local\\Android\\Sdk
 ```
 
-### 2. 每次出包
+### 2. 每次出包（bash 脚本）
 
 ```bash
-npm install            # 首次 / 依赖变更后
-npm run build          # 1) 生成 dist/
-npx cap sync           # 2) 把 dist/ 拷进 android/app/src/main/assets/public，并同步插件
-cd android
-gradlew.bat assembleDebug       # Windows
-# ./gradlew assembleDebug       # macOS / Linux
+npm install     # 首次 / 依赖变更后
+npm run apk     # 等价于 bash scripts/build-apk.sh
 ```
+
+脚本会依次执行三步，并自动挑选可用的 JDK（17~24，优先 21）、最后打印 APK 路径与大小：
+
+```
+npm run build          # 1) 生成 dist/
+npx cap sync android   # 2) 把 dist/ 拷进 android/app/src/main/assets/public，并同步插件
+./gradlew assembleDebug # 3) 在 android/ 里编译 APK
+```
+
+| 参数 | 作用 |
+| --- | --- |
+| （无） | 打 debug APK |
+| `--release` | 打 release APK（需先配好 `signingConfigs`，否则是未签名包） |
+| `--clean` | 先 `gradlew clean` 再构建 |
+| `--skip-web` | 跳过网页构建与同步，只跑 Gradle |
+
+也可以直接 `bash scripts/build-apk.sh --release --clean`，或 `npm run apk:release`。
 
 产物：
 
 ```
-android/app/build/outputs/apk/debug/app-debug.apk     # 约 4.4 MB
+shengji-debug.apk                                      # 项目根目录的副本（约 4.4 MB，直接拷到手机）
+android/app/build/outputs/apk/debug/app-debug.apk     # Gradle 原始产物
 ```
 
-首次构建约 5–7 分钟（要下载 AGP 依赖），之后增量约 20 秒。
+首次构建约 5–7 分钟（要下载 AGP 依赖），之后增量约 40 秒。
 也可以用 Android Studio 打开 `android/` 目录后直接点 ▶ Run。
 
-> **改完代码一定要 `npx cap sync`**，否则 APK 里还是旧的网页资源。
+> **改完代码一定要重跑脚本（或 `npx cap sync`）**，否则 APK 里还是旧的网页资源。
 
 ### 3. 关键配置在哪
 
@@ -149,7 +165,9 @@ keytool -genkey -v -keystore shengji-release.keystore \
 ```
 
 在 `android/app/build.gradle` 中配置 `signingConfigs.release` 并在 `buildTypes.release` 引用，
-然后 `gradlew.bat assembleRelease` → `android/app/build/outputs/apk/release/app-release.apk`。
+然后 `npm run apk:release`（或 `bash scripts/build-apk.sh --release`）
+→ 根目录 `shengji-release.apk`（原始产物在 `android/app/build/outputs/apk/release/`）。
+未配签名时 Gradle 只能产出 `app-release-unsigned.apk`，脚本也会照样复制到根目录，但**不能直接分发**。
 
 > keystore 与密码务必备份：丢失后**无法再覆盖安装**同一个包名的应用。
 
@@ -178,7 +196,8 @@ keytool -genkey -v -keystore shengji-release.keystore \
 | `Unsupported class file major version 69` | 用了 JDK 25，换成 **JDK 21**（`JAVA_HOME` 或 Studio 的 Gradle JDK） |
 | `Failed to find target with hash string 'android-36'` | SDK Manager 里没装 **Android 16 (API 36)** |
 | 构建卡在下载 `gradle-8.14.3-all.zip` | 官方源很慢，改用镜像（下载后解压到 wrapper 缓存目录并建 `.ok` 标记）<br>`https://mirrors.cloud.tencent.com/gradle/gradle-8.14.3-all.zip` |
-| 手机里游戏画面没变 | 忘了 `npx cap sync`，或没重新 `assembleDebug` |
+| 手机里游戏画面没变 | 忘了重跑打包脚本（`npm run apk`），或没重新 `assembleDebug` |
+| `npm run build` 报 `native-bridge.js ... Definition for rule '@typescript-eslint/no-unused-vars' was not found` | eslint 没有忽略 `android/`（Gradle 产物里带 js 文件）——`eslint.config.js` 的 `ignores` 里必须有 `'android/**'` |
 | 打开是白屏 / 资源 404 | `vite.config.ts` 的 `base` 必须保持 `"./"` |
 | 转屏后游戏重开 | 不要删 `AndroidManifest.xml` 里 `configChanges` 的 `density` |
 
@@ -203,6 +222,7 @@ src/
 android/          Capacitor 生成的原生工程（入库；build/ 等由 android/.gitignore 排除）
 capacitor.config.ts
 vite.config.ts
+scripts/build-apk.sh  bash 一键打包脚本（npm run apk）
 ```
 
 ## 六、测试

@@ -9,7 +9,9 @@
     "lint": "eslint .",
     "fix": "eslint . --fix",
     "test": "node scripts/run-tests.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "apk": "bash scripts/build-apk.sh",
+    "apk:release": "bash scripts/build-apk.sh --release"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
