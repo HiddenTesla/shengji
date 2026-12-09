@@ -61,6 +61,7 @@ export default function RoundSettlement({
 }: RoundSettlementProps) {
   const total = defendingPoints + bankerPoints;
   const taken = bottom?.taken ?? false;
+  const counter = bottom?.counter ?? null;
   // 升级后的级牌（用于展示「下一局」会打几）
   const nextBoard: LevelBoard = levelSettlement
     ? { ...levels, [levelSettlement.upgradingTeam]: levelSettlement.toLevel }
@@ -110,6 +111,9 @@ export default function RoundSettlement({
           {taken && (
             <span className="settlement__note">（含抠底）</span>
           )}
+          {counter && (
+            <span className="settlement__note">（含反抠底 -{counter.points}）</span>
+          )}
         </span>
         <span className="settlement__divider settlement__divider--vertical" />
         <span className="settlement__score-group">
@@ -138,9 +142,24 @@ export default function RoundSettlement({
             末墩（按领出）{tractorLabel} · 倍数 ×{bottom?.multiplier ?? 2}
           </span>
         )}
+        {counter && !taken && (
+          <span className="settlement__bottom-meta">
+            庄家反抠：末墩（按领出）
+            {counter.tractorLength === 0
+              ? "无对子"
+              : counter.tractorLength === 1
+                ? "1 个对子"
+                : `${counter.tractorLength} 连对（拖拉机）`}
+            {" "}· 倍数 ×{counter.multiplier}
+          </span>
+        )}
         {taken ? (
           <span className="settlement__pill settlement__pill--taken">
             ✅ 闲家抠底成功 +{bottom?.points ?? 0} 分
+          </span>
+        ) : counter ? (
+          <span className="settlement__pill settlement__pill--counter">
+            🛡️ 庄家方反抠底 -{counter.points} 分
           </span>
         ) : (
           <span className="settlement__pill settlement__pill--missed">

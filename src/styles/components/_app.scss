@@ -823,6 +823,11 @@
   &--indent {
     margin-left: 23px;
   }
+
+  &--disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 }
 
 .option-select {
@@ -864,4 +869,8 @@
   margin: 0;
   accent-color: $color-gold;
   cursor: pointer;
+
+  &:disabled {
+    cursor: not-allowed;
+  }
 }

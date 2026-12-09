@@ -12,6 +12,7 @@ import {
   robbingQueue,
 } from "../bidding.ts";
 import { type PlayState, collectTrick } from "../play.ts";
+import { calculateLevelChange } from "../rank.ts";
 import {
   type Card,
   DEFAULT_RULE_OPTIONS,
@@ -211,5 +212,122 @@ describe("炒地皮 · 闲家得分 200 封顶", () => {
     expectTrue(uncapped.state.defendingPoints > 200, "不封顶时应超过 200");
     const capped = collectTrick(hands, state, bottom, null, Rank.Two, 200);
     expectEqual(capped.state.defendingPoints, 200, "封顶后应为 200");
+  });
+});
+
+describe("炒地皮 · 闲家埋底时庄家反抠底", () => {
+  const bottomTens = (): Card[] => [
+    card(Suit.Spade, Rank.Ten, 0), card(Suit.Spade, Rank.Ten, 1),
+    card(Suit.Heart, Rank.Ten, 0), card(Suit.Heart, Rank.Ten, 1),
+    card(Suit.Club, Rank.Ten, 0), card(Suit.Club, Rank.Ten, 1),
+    card(Suit.Diamond, Rank.Ten, 0), card(Suit.Diamond, Rank.Ten, 1),
+  ];
+
+  /** 末墩：南家领出 KQ（无对子），赢家由参数指定；庄家 = 东家 */
+  function lastTrickState(winner: PlayerPosition, defendingPoints = 0): PlayState {
+    const plays = [
+      { player: PlayerPosition.South, cards: [card(Suit.Spade, Rank.King, 0), card(Suit.Spade, Rank.Queen, 0)], handType: HandType.Pair },
+      { player: PlayerPosition.West, cards: [card(Suit.Heart, Rank.King, 0), card(Suit.Heart, Rank.Queen, 0)], handType: HandType.Pair },
+      { player: PlayerPosition.North, cards: [card(Suit.Club, Rank.King, 0), card(Suit.Club, Rank.Queen, 0)], handType: HandType.Pair },
+      { player: PlayerPosition.East, cards: [card(Suit.Diamond, Rank.King, 0), card(Suit.Diamond, Rank.Queen, 0)], handType: HandType.Pair },
+    ];
+    return {
+      banker: PlayerPosition.East,
+      turn: PlayerPosition.South,
+      trick: {
+        leadPlayer: PlayerPosition.South,
+        leadDoor: Suit.Spade,
+        leadCount: 2,
+        leadType: HandType.Pair,
+        leadPairs: 0,
+        leadTractor: 0,
+        leadMaxTractor: 0,
+        leadTractorRuns: [],
+        throwBlocked: false,
+        throwAttempt: [],
+        plays,
+        complete: true,
+        winner,
+      },
+      tricks: [],
+      defendingPoints,
+      bankerPoints: 0,
+      bottom: null,
+    };
+  }
+
+  const hands = { E: [], S: [], W: [], N: [] };
+  const enabled = { enabled: true, burier: PlayerPosition.South };
+
+  it("闲家埋底 + 末墩庄家方大出 → 从闲家得分扣除底分×倍数", () => {
+    const result = collectTrick(
+      hands, lastTrickState(PlayerPosition.East, 200), bottomTens(), null, Rank.Two,
+      null, enabled,
+    );
+    // 底分 80，领出无对子 → ×2 = 160
+    expectEqual(result.state.bottom?.counter?.points, 160);
+    expectEqual(result.state.bottom?.counter?.multiplier, 2);
+    expectEqual(result.state.defendingPoints, 40);
+  });
+
+  it("可以扣到负分（无下限）", () => {
+    const result = collectTrick(
+      hands, lastTrickState(PlayerPosition.East, 0), bottomTens(), null, Rank.Two,
+      null, enabled,
+    );
+    expectEqual(result.state.defendingPoints, -160);
+  });
+
+  it("规则关闭 / 庄家方自己埋底 时不反抠", () => {
+    const disabled = collectTrick(
+      hands, lastTrickState(PlayerPosition.East, 200), bottomTens(), null, Rank.Two,
+      null, { enabled: false, burier: PlayerPosition.South },
+    );
+    expectEqual(disabled.state.defendingPoints, 200);
+    expectEqual(disabled.state.bottom?.counter ?? null, null, "关闭时无 counter");
+
+    const bankerBuried = collectTrick(
+      hands, lastTrickState(PlayerPosition.East, 200), bottomTens(), null, Rank.Two,
+      null, { enabled: true, burier: PlayerPosition.East },
+    );
+    expectEqual(bankerBuried.state.defendingPoints, 200);
+    expectEqual(bankerBuried.state.bottom?.counter ?? null, null, "庄家方埋底不反抠");
+  });
+
+  it("末墩闲家方大出时仍是正常抠底，不反抠", () => {
+    const result = collectTrick(
+      hands, lastTrickState(PlayerPosition.South, 0), bottomTens(), null, Rank.Two,
+      null, enabled,
+    );
+    expectTrue(result.state.bottom?.taken === true, "闲家抠底");
+    expectEqual(result.state.bottom?.counter ?? null, null, "不反抠");
+  });
+});
+
+describe("炒地皮 · 负分的升级判定", () => {
+  it("0 至 -35 庄升 3 级，之后每 -40 多升 1 级", () => {
+    const cases: Array<[number, number]> = [
+      [0, 3],
+      [-5, 3],
+      [-35, 3],
+      [-40, 4],
+      [-75, 4],
+      [-80, 5],
+      [-120, 6],
+      [-160, 7],
+      [-195, 7],
+    ];
+    for (const [points, steps] of cases) {
+      const change = calculateLevelChange(points);
+      expectEqual(change.side, "banker", `${points} 分应由庄家方升级`);
+      expectEqual(change.switchBanker, false, `${points} 分不应换庄`);
+      expectEqual(change.steps, steps, `${points} 分的升级级数`);
+    }
+  });
+
+  it("-200 分封顶（等级按 -200 算，显示仍用实际分数）", () => {
+    expectEqual(calculateLevelChange(-200).steps, 8);
+    expectEqual(calculateLevelChange(-240).steps, 8);
+    expectEqual(calculateLevelChange(-1000).steps, 8);
   });
 });

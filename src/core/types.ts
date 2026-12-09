@@ -310,11 +310,17 @@ export interface RuleOptions {
   variant: GameVariant;
   /** 是否允许反自己亮的主（同一报品内的自保始终允许，不受此开关影响） */
   allowSelfOverride: boolean;
+  /**
+   * 炒地皮可选规则：闲家埋底时，若末墩庄家方（含对家）大出，
+   * 视为庄家方反抠底，从闲家得分中扣除与常规抠底等额的分数。
+   */
+  chaodipiCounterBottom: boolean;
 }
 
 export const DEFAULT_RULE_OPTIONS: RuleOptions = {
   variant: GAME_VARIANT_STANDARD,
   allowSelfOverride: false,
+  chaodipiCounterBottom: false,
 };
 
 // ---- 游戏全局配置 ----

@@ -1057,6 +1057,11 @@ function App() {
         trumpSuitRef.current,
         levelRank,
         rulesRef.current.variant === GAME_VARIANT_CHAODIPI ? CHAODIPI_SCORE_CAP : null,
+        {
+          enabled: rulesRef.current.variant === GAME_VARIANT_CHAODIPI
+            && rulesRef.current.chaodipiCounterBottom,
+          burier: burierRef.current,
+        },
       );
       const collected = res.state.tricks[res.state.tricks.length - 1];
       if (logRef.current && collected?.winner) {

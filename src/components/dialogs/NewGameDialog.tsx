@@ -126,6 +126,27 @@ export default function NewGameDialog({
           />
           允许反自己亮的主
         </label>
+
+        <label
+          className={rules.variant === GAME_VARIANT_CHAODIPI
+            ? "option-row"
+            : "option-row option-row--disabled"}
+          title={rules.variant === GAME_VARIANT_CHAODIPI
+            ? "闲家埋底时，若末墩庄家方（含对家）大出，则按常规抠底倍数从闲家得分中扣分"
+            : "仅炒地皮可用"}
+        >
+          <input
+            type="checkbox"
+            className="option-checkbox"
+            checked={rules.chaodipiCounterBottom}
+            disabled={rules.variant !== GAME_VARIANT_CHAODIPI}
+            onChange={event => onRulesChange({
+              ...rules,
+              chaodipiCounterBottom: event.target.checked,
+            })}
+          />
+          闲家埋底时庄家方可反抠底
+        </label>
       </div>
 
       <div className="rules-dialog__caption rules-dialog__caption--spaced">
