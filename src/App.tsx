@@ -10,6 +10,7 @@ import {
   PlayerPosition,
   PlayerMode,
   GamePhase,
+  GAME_VARIANT_CHAODIPI,
   Suit,
   ALL_POSITIONS,
   RANK_NAME,
@@ -24,10 +25,14 @@ import {
   type Declaration,
   type BidState,
   aiChooseDeclare,
+  aiChooseRob,
+  canDeclareWhileDealing,
   canOverride,
   createBidState,
   decisiveBottomIndex,
   determineTrumpFromBottom,
+  getPossibleDeclarations,
+  robbingQueue,
 } from "./core/bidding.ts";
 import { aiChooseBury, countPoints } from "./core/bury.ts";
 import {
@@ -95,6 +100,8 @@ import { copyText, exitApp, onBackButton, saveTextFile } from "./app/platform.ts
 import {
   BID_WINDOW_SECONDS,
   BOTTOM_COUNT,
+  CHAODIPI_DEAL_END_PAUSE_MS,
+  CHAODIPI_SCORE_CAP,
   DECLARE_TOAST_MS,
   EMPTY_HANDS,
   FIRST_BID_MIN_REMAINING_SECONDS,
@@ -160,10 +167,16 @@ function App() {
   const [flipCount, setFlipCount] = useState(0);
   /** 翻底定主的翻牌记录（按翻开顺序） */
   const [flipLog, setFlipLog] = useState<Card[]>([]);
+  /** 炒地皮：发牌结束后的短暂停顿（不立即拿底牌，给玩家反应时间） */
+  const [dealEnding, setDealEnding] = useState(false);
   /** 是否展开翻底记录 */
   const [showFlipLog, setShowFlipLog] = useState(false);
   /** 埋底后的底牌 */
   const [buriedCards, setBuriedCards] = useState<Card[]>([]);
+  /** 本局实际埋底的人（常规 = 庄家；炒地皮反主后可能不是庄家） */
+  const [burier, setBurier] = useState<PlayerPosition | null>(null);
+  /** 炒地皮 · 等待决定是否反主的玩家队列（队首为当前询问对象） */
+  const [robQueue, setRobQueue] = useState<PlayerPosition[]>([]);
   /** 出牌阶段状态 */
   const [playState, setPlayState] = useState<PlayState | null>(null);
   /** 撤销栈（玩家与托管的埋底 / 出牌都会压栈） */
@@ -238,6 +251,16 @@ function App() {
   const buriedCardsRef = useRef<Card[]>([]);
   buriedCardsRef.current = buriedCards;
 
+  // 埋底人 / 反主队列 / 主牌来源 / 规则：供延时回调与撤销快照同步读取
+  const burierRef = useRef<PlayerPosition | null>(null);
+  burierRef.current = burier;
+  const robQueueRef = useRef<PlayerPosition[]>([]);
+  robQueueRef.current = robQueue;
+  const bottomTrumpRef = useRef(false);
+  bottomTrumpRef.current = bottomTrump;
+  const rulesRef = useRef<RuleOptions>(DEFAULT_RULE_OPTIONS);
+  rulesRef.current = rules;
+
   // 本局**预定庄家**（「下一局」预设）：在 dealRound 里**同步**写入，
   // 与 React 渲染时序无关，因此不可能出现「预设丢了 → 退化成东家」的情况。
   // null = 本局庄家由叫主（亮主者）决定（首局 / 新游戏 / 抢庄局）。
@@ -284,8 +307,14 @@ function App() {
       phase: snapPhase,
       buriedCards: buriedCardsRef.current,
       bottom: bottomRef.current,
+      burier: burierRef.current,
+      robQueue: robQueueRef.current,
+      bidState: bidStateRef.current,
+      trumpSuit: trumpSuitRef.current,
+      bottomTrump: bottomTrumpRef.current,
       logTricks,
       logLastPlays,
+      logTrump: logRef.current?.trump,
     }]);
   }
 
@@ -368,7 +397,10 @@ function App() {
     setFlipLog([]);
     setFlipTrumpCard(null);
     setShowFlipLog(false);
+    setDealEnding(false);
     setBuriedCards([]);
+    setBurier(null);
+    setRobQueue([]);
     setPlayState(null);
     setHistory([]);
     setAutoPaused(false);
@@ -455,6 +487,16 @@ function App() {
 
     const total = full.S.length;
     if (revealed >= total) {
+      if (rules.variant === GAME_VARIANT_CHAODIPI) {
+        // 炒地皮：发牌阶段结束即定主（此阶段不允许再反主），
+        // 但先停顿一下再拿底牌，否则玩家反应不过来。
+        setDealEnding(true);
+        const timer = setTimeout(() => {
+          setDealEnding(false);
+          finishBidding(bidStateRef.current);
+        }, gameDelay(CHAODIPI_DEAL_END_PAUSE_MS));
+        return () => clearTimeout(timer);
+      }
       // 发牌结束 → 进入叫主
       setPhase(GamePhase.BiddingTrump);
       return;
@@ -543,9 +585,20 @@ function App() {
     }));
   }
 
-  // ---- 应用一次声明（南家点击 / AI 抢反） ----
-  function applyDeclare(decl: Declaration) {
+  // ---- 应用一次声明（南家点击 / AI 抢反 / 炒地皮反主） ----
+  // options.asRob = true：炒地皮「反主」阶段的声明（只改主牌，**绝不改庄家**）
+  function applyDeclare(decl: Declaration, options?: { asRob?: boolean }) {
     const prev = bidStateRef.current;
+    // 炒地皮发牌阶段：只有庄家可以在叫品更大时反主，其他人不能反主；
+    // 亮主者只能同花色自保（不能反自己）。抢庄局此时庄家 = 当前亮主者。
+    if (phase === GamePhase.Dealing && rules.variant === GAME_VARIANT_CHAODIPI) {
+      const dealRules = { ...rules, allowSelfOverride: false };
+      const biddingBanker = presetBankerRef.current ?? prev.current?.player ?? null;
+      if (!canDeclareWhileDealing(decl, prev.current, rules.variant, biddingBanker)
+        || !canOverride(decl, prev.current, dealRules)) {
+        return;
+      }
+    }
     setBidState({ ...prev, current: decl, history: [...prev.history, decl] });
     // 报主所用的牌（仅用于写入出牌记录）
     const handNow = handsRef.current?.[decl.player] ?? [];
@@ -584,7 +637,7 @@ function App() {
       count: decl.cardIds.length,
     });
     // 已有预定庄家（「下一局」预设）时，叫主只定主花色，**绝不动庄家**
-    if (presetBankerRef.current === null) setBanker(decl.player);
+    if (!options?.asRob && presetBankerRef.current === null) setBanker(decl.player);
   }
 
   // ---- 结束叫主 ----
@@ -609,57 +662,84 @@ function App() {
     finishBidding(bidStateRef.current);
   }
 
-  // ---- 进入埋底：庄家收走底牌（手牌 25 → 33），等待埋底 ----
-  function startBurying(bankerPos: PlayerPosition) {
-    setBanker(bankerPos);
+  // ---- 进入埋底：埋底人收走底牌（手牌 25 → 33），等待埋底 ----
+  // 常规升级：埋底人 = 庄家；炒地皮反主后：埋底人 = 反主者（庄家不变，传 setBanker=false）。
+  function startBurying(
+    buryPos: PlayerPosition,
+    options?: { setBanker?: boolean },
+  ) {
+    if (options?.setBanker !== false) setBanker(buryPos);
+    setBurier(buryPos);
     // 庄家确定后，本局级牌取庄家队的等级
-    if (logRef.current) logRef.current.level = levels[teamOf(bankerPos)];
+    if (logRef.current && options?.setBanker !== false) {
+      logRef.current.level = levels[teamOf(buryPos)];
+    }
     setSelectedIndices(new Set());
-    // 庄家收走 8 张底牌
+    // 埋底人收走 8 张底牌
     setHands(prev => {
       if (!prev) return prev;
       return {
         ...prev,
-        [bankerPos]: [...prev[bankerPos], ...bottomRef.current],
+        [buryPos]: [...prev[buryPos], ...bottomRef.current],
       };
     });
     setPhase(GamePhase.Burying);
   }
 
-  // ---- 执行埋底：埋入的牌成为新底牌，庄家手牌回到 25 张 ----
-  function applyBury(bankerPos: PlayerPosition, buried: Card[]) {
+  // ---- 执行埋底：埋入的牌成为新底牌，埋底人手牌回到 25 张 ----
+  function applyBury(buryPos: PlayerPosition, buried: Card[]) {
     const buriedIds = new Set(buried.map(c => c.id));
     setHands(prev => {
       if (!prev) return prev;
       return {
         ...prev,
-        [bankerPos]: prev[bankerPos].filter(c => !buriedIds.has(c.id)),
+        [buryPos]: prev[buryPos].filter(c => !buriedIds.has(c.id)),
       };
     });
     bottomRef.current = buried;
     setBuriedCards(buried);
     if (logRef.current) {
       logRef.current.buried = {
-        player: bankerPos,
+        player: buryPos,
         cards: encodeCards(cardIdMapRef.current, buried),
         points: countPoints(buried),
       };
     }
     setSelectedIndices(new Set());
     setAutoPaused(false);
-    setPhase(GamePhase.Playing);
+
+    // 炒地皮：埋完底后，其他玩家可以反主（炒底），反主者拿这 8 张底牌重埋。
+    // 翻底定主（没有叫品）时不进入炒底；手上没有能压过当前叫品的牌的人直接跳过。
+    const current = bidStateRef.current.current;
+    const hs = handsRef.current;
+    let nextQueue: PlayerPosition[] = [];
+    if (rulesRef.current.variant === GAME_VARIANT_CHAODIPI
+      && current !== null
+      && !bottomTrumpRef.current
+      && hs !== null) {
+      const handsAfter = {
+        ...hs,
+        [buryPos]: hs[buryPos].filter(c => !buriedIds.has(c.id)),
+      };
+      nextQueue = robbingQueue(buryPos, current).filter(pos =>
+        getPossibleDeclarations(handsAfter[pos], levelRank, pos)
+          .some(decl => canOverride(decl, current, rulesRef.current)));
+    }
+    setRobQueue(nextQueue);
+    setPhase(nextQueue.length > 0 ? GamePhase.Robbing : GamePhase.Playing);
   }
 
-  // ---- 手动庄家确认埋底 ----
+  // ---- 手动埋底人确认埋底 ----
   function confirmBury() {
-    if (!banker || !hands) return;
-    const flat = groupCardsForDisplay(hands[banker], trumpSuit, levelRank)
+    const buryPos = burier ?? banker;
+    if (!buryPos || !hands) return;
+    const flat = groupCardsForDisplay(hands[buryPos], trumpSuit, levelRank)
       .flatMap(g => g.cards);
     const buried = flat.filter((_, i) => selectedIndices.has(i));
     if (buried.length !== BOTTOM_COUNT) return;
-    // 压入撤销点（埋底前的状态：庄家 33 张、底牌未变）
+    // 压入撤销点（埋底前的状态：埋底人 33 张、底牌未变）
     pushSnapshot("bury", true, hands, playState, phase);
-    applyBury(banker, buried);
+    applyBury(buryPos, buried);
   }
 
   // ---- 翻底牌动画：依次翻开，直到级牌或王 ----
@@ -748,15 +828,18 @@ function App() {
     if (!hs) return;
 
     const current = bidState.current;
+    // 炒地皮发牌阶段的庄家：已指定庄家时用预设值；抢庄局 = 当前亮主者。
+    const biddingBanker = presetBankerRef.current ?? current?.player ?? null;
     // 同花色补强（自保）始终允许；换门 / 改无主是否允许由规则决定
     let chosen: Declaration | null = null;
     for (const pos of ALL_POSITIONS) {
       if (playerModes[pos] !== PlayerMode.Auto) continue;
       const decl = aiChooseDeclare(hs[pos], levelRank, current, pos, rules);
-      if (decl && canOverride(decl, current, rules)) {
-        chosen = decl;
-        break;
-      }
+      if (!decl || !canOverride(decl, current, rules)) continue;
+      // 炒地皮发牌阶段：只有庄家可以反主，其他人不能反主
+      if (!canDeclareWhileDealing(decl, current, rules.variant, biddingBanker)) continue;
+      chosen = decl;
+      break;
     }
     if (!chosen) return;
 
@@ -776,16 +859,80 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, bidState, playerModes, flipping, levelRank, hands, rules]);
 
-  // ---- 托管庄家：AI 自动埋底 ----
+  // ---- 炒地皮 · 反主（炒底） ----
+  const robTurn: PlayerPosition | null = robQueue[0] ?? null;
+
+  /** 当前被询问的玩家反主：拿走上一家埋的底牌，换主后重埋 */
+  function commitRob(player: PlayerPosition, decl: Declaration) {
+    if (phase !== GamePhase.Robbing) return;
+    if (robQueueRef.current[0] !== player) return;
+    if (!canOverride(decl, bidStateRef.current.current, rules)) return;
+    const hs = handsRef.current;
+    if (!hs) return;
+    // 撤销点：回到「反主之前」（包含上一家埋好的底牌 / 原叫品 / 原队列）
+    pushSnapshot(
+      "bury",
+      playerModes[player] === PlayerMode.Manual,
+      hs,
+      playStateRef.current,
+      GamePhase.Robbing,
+    );
+    // 只改主牌与报主记录，不改庄家
+    applyDeclare(decl, { asRob: true });
+    setRobQueue([]);
+    startBurying(player, { setBanker: false });
+  }
+
+  /** 当前被询问的玩家选择不反主 */
+  function passRob(player: PlayerPosition) {
+    if (phase !== GamePhase.Robbing) return;
+    if (robQueueRef.current[0] !== player) return;
+    setRobQueue(prev => (prev[0] === player ? prev.slice(1) : prev));
+  }
+
+  // ---- 炒地皮：没人愿意再反主 → 进入出牌 ----
+  useEffect(() => {
+    if (phase !== GamePhase.Robbing) return;
+    if (robQueue.length > 0) return;
+    setPhase(GamePhase.Playing);
+  }, [phase, robQueue]);
+
+  // ---- 炒地皮：托管玩家自动决定是否反主 ----
+  useEffect(() => {
+    if (phase !== GamePhase.Robbing) return;
+    if (autoPaused) return;
+    const turn = robQueue[0];
+    if (!turn) return;
+    if (playerModes[turn] !== PlayerMode.Auto) return;
+
+    const t = setTimeout(() => {
+      if (robQueueRef.current[0] !== turn) return;
+      const hs = handsRef.current;
+      if (!hs) return;
+      const current = bidStateRef.current.current;
+      const decl = aiChooseRob(hs[turn], levelRank, current, turn, rules);
+      if (decl && canOverride(decl, current, rules)) {
+        commitRob(turn, decl);
+      }
+      else {
+        passRob(turn);
+      }
+    }, gameDelay(700));
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, robQueue, autoPaused, playerModes, rules, levelRank]);
+
+  // ---- 托管埋底人：AI 自动埋底（炒地皮时可能是反主者） ----
   useEffect(() => {
     if (phase !== GamePhase.Burying) return;
     if (autoPaused) return;
-    if (!banker) return;
-    if (playerModes[banker] !== PlayerMode.Auto) return;
+    const buryPos = burier ?? banker;
+    if (!buryPos) return;
+    if (playerModes[buryPos] !== PlayerMode.Auto) return;
 
     const t = setTimeout(() => {
       const hs = handsRef.current;
-      const hand = hs?.[banker];
+      const hand = hs?.[buryPos];
       if (!hs || !hand) return;
       // 埋底分风格暂时固定为 0（正常）；后续再接入设置 UI
       const buried = aiChooseBury(
@@ -794,14 +941,14 @@ function App() {
         trumpSuitRef.current,
         levelRank,
         0,
-        { partnerHand: hs[partnerOf(banker)] },
+        { partnerHand: hs[partnerOf(buryPos)] },
       );
       pushSnapshot("bury", false, hs, playStateRef.current, GamePhase.Burying);
-      applyBury(banker, buried);
+      applyBury(buryPos, buried);
     }, gameDelay(900));
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, banker, autoPaused, playerModes]);
+  }, [phase, banker, burier, autoPaused, playerModes]);
 
   // ---- 出牌阶段：进入后由庄家领出 ----
   useEffect(() => {
@@ -904,7 +1051,12 @@ function App() {
       const hs = handsRef.current;
       if (!cur || !hs || !cur.trick.complete) return;
       const res = collectTrick(
-        hs, cur, buriedCardsRef.current, trumpSuitRef.current, levelRank,
+        hs,
+        cur,
+        buriedCardsRef.current,
+        trumpSuitRef.current,
+        levelRank,
+        rulesRef.current.variant === GAME_VARIANT_CHAODIPI ? CHAODIPI_SCORE_CAP : null,
       );
       const collected = res.state.tricks[res.state.tricks.length - 1];
       if (logRef.current && collected?.winner) {
@@ -1001,27 +1153,32 @@ function App() {
 
   /** 埋底提示：用与托管埋底相同的 AI 决策，只选中不确认 */
   function hintBury() {
-    if (!banker || !hands) return;
-    if (playerModes[banker] !== PlayerMode.Manual) return;
+    const buryPos = burier ?? banker;
+    if (!buryPos || !hands) return;
+    if (playerModes[buryPos] !== PlayerMode.Manual) return;
     const cards = aiChooseBury(
-      hands[banker],
+      hands[buryPos],
       BOTTOM_COUNT,
       trumpSuit,
       levelRank,
       0,
-      { partnerHand: hands[partnerOf(banker)] },
+      { partnerHand: hands[partnerOf(buryPos)] },
     );
     if (cards.length !== BOTTOM_COUNT) return;
-    setSelectedIndices(indicesOfCards(hands[banker], cards));
+    setSelectedIndices(indicesOfCards(hands[buryPos], cards));
   }
 
-  /** 这个快照恢复后，轮到的是不是「非托管（手动）」玩家（埋底阶段看庄家） */
+  /** 这个快照恢复后，轮到的是不是「非托管（手动）」玩家（埋底看埋底人；炒底看队首） */
   function isManualTurnSnapshot(snap: UndoSnapshot): boolean {
     if (snap.phase === GamePhase.Playing && snap.playState !== null) {
       return playerModes[snap.playState.turn] === PlayerMode.Manual;
     }
-    if (snap.phase === GamePhase.Burying && banker !== null) {
-      return playerModes[banker] === PlayerMode.Manual;
+    if (snap.phase === GamePhase.Burying && snap.burier !== null) {
+      return playerModes[snap.burier] === PlayerMode.Manual;
+    }
+    if (snap.phase === GamePhase.Robbing) {
+      const turn = snap.robQueue[0];
+      return turn !== undefined && playerModes[turn] === PlayerMode.Manual;
     }
     return false;
   }
@@ -1070,14 +1227,20 @@ function App() {
     setPlayState(snap.playState);
     setPhase(snap.phase);
     setBuriedCards(snap.buriedCards);
+    setBurier(snap.burier);
+    setRobQueue(snap.robQueue);
+    setBidState(snap.bidState);
+    setTrumpSuit(snap.trumpSuit);
+    setBottomTrump(snap.bottomTrump);
     bottomRef.current = snap.bottom;
     setSelectedIndices(new Set());
     if (logRef.current) {
+      logRef.current.trump = snap.logTrump;
       truncateRecord(
         logRef.current,
         snap.logTricks,
         snap.logLastPlays,
-        snap.phase === GamePhase.Burying,
+        snap.phase === GamePhase.Burying || snap.phase === GamePhase.Robbing,
       );
     }
     setAutoPaused(undoTarget.pauseAuto);
@@ -1241,6 +1404,7 @@ function App() {
   const isBidding = phase === GamePhase.BiddingTrump;
   const isDealing = phase === GamePhase.Dealing;
   const isBurying = phase === GamePhase.Burying;
+  const isRobbing = phase === GamePhase.Robbing;
   const isPlaying = phase === GamePhase.Playing;
   const isRoundEnd = phase === GamePhase.RoundEnd;
 
@@ -1447,6 +1611,16 @@ function App() {
           phase: GamePhase.Playing,
           buriedCards: state.bottomCards,
           bottom: state.bottomCards,
+          burier: state.banker,
+          robQueue: [],
+          bidState: {
+            current: null,
+            passes: 0,
+            turnIndex: 0,
+            history: [],
+          },
+          trumpSuit: state.trumpSuit,
+          bottomTrump: false,
           // 与实时出牌一致：本墩已开打时日志里已有这一墩
           logTricks: snapshot.completedTricks + (snapshot.playsInTrick > 0 ? 1 : 0),
           logLastPlays: snapshot.playsInTrick > 0
@@ -1458,6 +1632,8 @@ function App() {
     setLevels(state.levels);
     setLaps(state.laps);
     setBanker(state.banker);
+    setBurier(state.banker);
+    setRobQueue([]);
     setTrumpSuit(state.trumpSuit);
     setHands(state.hands);
     setBuriedCards(state.bottomCards);
@@ -1474,6 +1650,7 @@ function App() {
     setFlipLog([]);
     setFlipTrumpCard(null);
     setShowFlipLog(false);
+    setDealEnding(false);
     // 报主历史（可选段）：恢复「亮主 / 先前」面板；没有则回到空状态
     const bidRecords = (state.bidHistory ?? []).map(declaration => ({
       player: declaration.player,
@@ -1504,10 +1681,12 @@ function App() {
     void saveTextFile(fileName, serializeState(format, comment, lineEnding));
   }
 
-  // 南家报主栏：发牌/叫主阶段显示（仅南家为手动时），窗口内始终可操作
+  // 南家报主栏：发牌/叫主/炒底阶段显示（仅南家为手动时），窗口内始终可操作
   const southManual = playerModes[PlayerPosition.South] === PlayerMode.Manual;
-  const showBar = southManual && (isDealing || (isBidding && !flipping));
-  const barCanAct = !flipping && (isDealing || isBidding);
+  const southIsRobTurn = isRobbing && robTurn === PlayerPosition.South;
+  const showBar = southManual
+    && (isDealing || (isBidding && !flipping) || southIsRobTurn);
+  const barCanAct = !flipping && (isDealing || isBidding || southIsRobTurn);
 
   /** 被后来的声明盖过的报主记录（含被反主 / 被自己补强），按发生顺序 */
   const earlierDeclarations = bidState.current
@@ -1518,18 +1697,45 @@ function App() {
   const hiddenEarlierDeclarationCount =
     earlierDeclarations.length - shownEarlierDeclarations.length;
 
-  /** 报主栏（每家在各自位置）：该家为手动、发牌/叫主阶段（翻底时不可报）才显示 */
+  /** 报主栏（每家在各自位置）：发牌/叫主阶段 + 炒地皮反主阶段（仅当前询问对象） */
   function renderBiddingBar(position: PlayerPosition, vertical = false) {
     if (playerModes[position] !== PlayerMode.Manual) return null;
+    if (isRobbing) {
+      if (robTurn !== position) return null;
+      return (
+        <BiddingBar
+          player={position}
+          hand={shownHands[position]}
+          levelRank={levelRank}
+          current={bidState.current}
+          canAct={!autoPaused}
+          rules={rules}
+          vertical={vertical}
+          onBid={decl => commitRob(position, decl)}
+          onPass={() => passRob(position)}
+        />
+      );
+    }
     if (isBurying || !(isDealing || (isBidding && !flipping))) return null;
+    // 炒地皮发牌阶段：只有庄家可以反主；亮主者可以同花色自保，其他人不能报主。
+    const chaodipiDeal = rules.variant === GAME_VARIANT_CHAODIPI && isDealing;
+    const biddingBanker = presetBankerRef.current ?? bidState.current?.player ?? null;
+    const dealLocked = chaodipiDeal
+      && bidState.current !== null
+      && position !== bidState.current.player
+      && position !== biddingBanker;
+    // 任何人不能反自己（换门 / 改无主）；同花色自保不受影响。
+    const barRules = chaodipiDeal
+      ? { ...rules, allowSelfOverride: false }
+      : rules;
     return (
       <BiddingBar
         player={position}
         hand={shownHands[position]}
         levelRank={levelRank}
         current={bidState.current}
-        canAct={barCanAct}
-        rules={rules}
+        canAct={barCanAct && !dealLocked}
+        rules={barRules}
         vertical={vertical}
         onBid={applyDeclare}
         // 「不反主」是全局动作，只放在南家栏上（避免同时出现四个）
@@ -1541,10 +1747,10 @@ function App() {
     );
   }
 
-  // 埋底：显示庄家手牌（南家为庄家时即南家手牌）
-  const bankerIsAuto = banker !== null && playerModes[banker] === PlayerMode.Auto;
-  const buryingManualBanker = isBurying && banker !== null && !bankerIsAuto;
-  const bottomOriginIds = buryingManualBanker
+  // 埋底：显示埋底人的手牌（常规 = 庄家；炒地皮反主后可能不是庄家）
+  const burierIsAuto = burier !== null && playerModes[burier] === PlayerMode.Auto;
+  const buryingManual = isBurying && burier !== null && !burierIsAuto;
+  const bottomOriginIds = buryingManual
     ? new Set(bottomRef.current.map(card => card.id))
     : undefined;
 
@@ -1563,17 +1769,17 @@ function App() {
   const handForDisplay = shownHands.S;
 
   const canSelectHand = (
-    (isBurying && banker === PlayerPosition.South && !bankerIsAuto)
+    (isBurying && burier === PlayerPosition.South && !burierIsAuto)
     || (turnIsManual && playingTurn === PlayerPosition.South)
   );
 
   const canSelectPosition = (position: PlayerPosition) =>
-    (buryingManualBanker && banker === position)
+    (buryingManual && burier === position)
     || (turnIsManual && playingTurn === position);
 
   const buryFlat = isBurying
     ? groupCardsForDisplay(
-      banker ? shownHands[banker] : [],
+      burier ? shownHands[burier] : [],
       trumpSuit,
       levelRank,
     ).flatMap(g => g.cards)
@@ -1659,7 +1865,7 @@ function App() {
       commitPlay();
       return;
     }
-    if (buryingManualBanker) confirmBury();
+    if (buryingManual) confirmBury();
   }
 
   return (
@@ -1699,9 +1905,9 @@ function App() {
         cards={shownHands.N}
         levelRank={levelRank}
         trumpSuit={trumpSuit}
-        faceUp={visibility.N}
+        faceUp={visibility.N || (isRobbing && robTurn === PlayerPosition.North)}
         playerMode={playerModes[PlayerPosition.North]}
-        sourceCardIds={buryingManualBanker && banker === PlayerPosition.North
+        sourceCardIds={buryingManual && burier === PlayerPosition.North
           ? bottomOriginIds
           : undefined}
         selectedIndices={canSelectPosition(PlayerPosition.North)
@@ -1731,12 +1937,12 @@ function App() {
             cards={shownHands.W}
             levelRank={levelRank}
             trumpSuit={trumpSuit}
-            faceUp={visibility.W}
+            faceUp={visibility.W || (isRobbing && robTurn === PlayerPosition.West)}
             showToggle={true}
             onToggleVisibility={() => toggleVisibility(PlayerPosition.West)}
             playerMode={playerModes[PlayerPosition.West]}
             onToggleMode={() => toggleMode(PlayerPosition.West)}
-            sourceCardIds={buryingManualBanker && banker === PlayerPosition.West
+            sourceCardIds={buryingManual && burier === PlayerPosition.West
               ? bottomOriginIds
               : undefined}
             selectedIndices={canSelectPosition(PlayerPosition.West)
@@ -1760,8 +1966,12 @@ function App() {
           isPlaying={isPlaying}
           isRoundEnd={isRoundEnd}
           isDealing={isDealing}
+          isDealEnding={dealEnding}
           isBidding={isBidding}
           isBurying={isBurying}
+          isRobbing={isRobbing}
+          robTurn={robTurn}
+          robTurnIsAuto={robTurn !== null && playerModes[robTurn] === PlayerMode.Auto}
           autoPaused={autoPaused}
           hasNorthBidBar={northBidBar !== null}
           bidState={bidState}
@@ -1769,7 +1979,8 @@ function App() {
           levelRank={levelRank}
           bidSeconds={bidSeconds}
           flipping={flipping}
-          bankerIsAuto={bankerIsAuto}
+          burierIsAuto={burierIsAuto}
+          burier={burier}
           banker={banker}
           selectedCount={selectedIndices.size}
           playState={playState}
@@ -1805,12 +2016,12 @@ function App() {
             cards={shownHands.E}
             levelRank={levelRank}
             trumpSuit={trumpSuit}
-            faceUp={visibility.E}
+            faceUp={visibility.E || (isRobbing && robTurn === PlayerPosition.East)}
             showToggle={true}
             onToggleVisibility={() => toggleVisibility(PlayerPosition.East)}
             playerMode={playerModes[PlayerPosition.East]}
             onToggleMode={() => toggleMode(PlayerPosition.East)}
-            sourceCardIds={buryingManualBanker && banker === PlayerPosition.East
+            sourceCardIds={buryingManual && burier === PlayerPosition.East
               ? bottomOriginIds
               : undefined}
             selectedIndices={canSelectPosition(PlayerPosition.East)
@@ -1836,7 +2047,8 @@ function App() {
         isDealing={isDealing}
         isBidding={isBidding}
         banker={banker}
-        bankerIsAuto={bankerIsAuto}
+        burier={burier}
+        burierIsAuto={burierIsAuto}
         autoPaused={autoPaused}
         selectedCount={selectedIndices.size}
         selectedBuriedPoints={selectedBuriedPoints}
@@ -1858,7 +2070,7 @@ function App() {
         canSelectHand={canSelectHand}
         selectedIndices={effectiveSelectedIndices}
         onToggleCard={toggleCard}
-        buryingManualBanker={buryingManualBanker}
+        buryingManual={buryingManual}
         bottomOriginIds={bottomOriginIds}
         southMode={playerModes[PlayerPosition.South]}
         onToggleMode={() => toggleMode(PlayerPosition.South)}

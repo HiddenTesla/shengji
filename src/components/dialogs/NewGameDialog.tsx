@@ -6,10 +6,14 @@ import { type Seed } from "../../core/deck.ts";
 import { LEVEL_RANKS } from "../../core/rank.ts";
 import {
   ALL_POSITIONS,
+  GAME_VARIANT_CHAODIPI,
+  GAME_VARIANT_NAMES,
+  GAME_VARIANT_STANDARD,
   POSITION_NAME_ZH,
   PlayerPosition,
   RANK_NAME,
   Rank,
+  type GameVariant,
   type RuleOptions,
 } from "../../core/types.ts";
 import ConfirmDialog from "../ConfirmDialog.tsx";
@@ -75,6 +79,25 @@ export default function NewGameDialog({
         规则选项
       </div>
       <div className="rules-dialog__list rules-dialog__list--options">
+        <label className="option-row">
+          玩法
+          <select
+            className="option-select"
+            value={rules.variant}
+            onChange={event => onRulesChange({
+              ...rules,
+              variant: event.target.value as GameVariant,
+            })}
+          >
+            {([GAME_VARIANT_STANDARD, GAME_VARIANT_CHAODIPI]).map(variant => (
+              <option key={variant} value={variant} className="option-item">
+                {GAME_VARIANT_NAMES[variant]}
+              </option>
+            ))}
+          </select>
+          <span className="option-hint">炒地皮：反主者拿底重埋、闲家 200 封顶</span>
+        </label>
+
         <label className="option-row">
           初始等级
           <select

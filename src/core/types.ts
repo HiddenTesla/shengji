@@ -275,6 +275,8 @@ export enum GamePhase {
   BiddingTrump = 'bidding_trump',
   /** 扣底 */
   Burying = 'burying',
+  /** 炒底皮（炒地皮）：其他玩家决定是否反主，反主者拿底重埋 */
+  Robbing = 'robbing',
   /** 出牌 */
   Playing = 'playing',
   /** 一局结束 */
@@ -289,13 +291,29 @@ export type VisibilitySettings = Record<PlayerPosition, boolean>
 // ---- 玩家模式设置 ----
 export type PlayerModeSettings = Record<PlayerPosition, PlayerMode>
 
+// ---- 玩法变体 ----
+export const GAME_VARIANT_STANDARD = "standard" as const;
+export const GAME_VARIANT_CHAODIPI = "chaodipi" as const;
+
+export type GameVariant =
+  | typeof GAME_VARIANT_STANDARD
+  | typeof GAME_VARIANT_CHAODIPI;
+
+export const GAME_VARIANT_NAMES: Record<GameVariant, string> = {
+  [GAME_VARIANT_STANDARD]: "常规升级",
+  [GAME_VARIANT_CHAODIPI]: "炒地皮",
+};
+
 // ---- 可选规则（在「新游戏」对话框中设置） ----
 export interface RuleOptions {
+  /** 玩法变体：常规升级 / 炒地皮 */
+  variant: GameVariant;
   /** 是否允许反自己亮的主（同一报品内的自保始终允许，不受此开关影响） */
   allowSelfOverride: boolean;
 }
 
 export const DEFAULT_RULE_OPTIONS: RuleOptions = {
+  variant: GAME_VARIANT_STANDARD,
   allowSelfOverride: false,
 };
 

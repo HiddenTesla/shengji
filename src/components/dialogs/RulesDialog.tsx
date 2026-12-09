@@ -2,7 +2,12 @@
 // 「自定义规则」只读说明弹窗（从 App.tsx 拆出）
 // ============================================================
 
-import { type Rank, RANK_NAME, type RuleOptions } from "../../core/types.ts";
+import {
+  GAME_VARIANT_NAMES,
+  type Rank,
+  RANK_NAME,
+  type RuleOptions,
+} from "../../core/types.ts";
 import ConfirmDialog from "../ConfirmDialog.tsx";
 
 interface RulesDialogProps {
@@ -31,6 +36,12 @@ export default function RulesDialog({
     >
       <div className="rules-dialog__list">
         {[{
+          name: "玩法",
+          value: GAME_VARIANT_NAMES[rules.variant],
+          desc: "常规升级：庄家埋底、反主只换主牌。"
+            + "炒地皮：发牌阶段亮主后只能自保；庄家埋底后其他玩家可轮流反主（炒底），"
+            + "反主者拿走上一家埋的 8 张底牌重新埋底，庄家不变；闲家得分上限 200。",
+        }, {
           name: "初始等级",
           value: `打 ${RANK_NAME[startLevel]}`,
           desc: "新开一局时南北与东西双方都从这个级牌开始打，可选 2 – A，默认打 2。"

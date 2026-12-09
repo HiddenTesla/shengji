@@ -2,8 +2,9 @@
 // App 层共享类型（从 App.tsx 拆出）
 // ============================================================
 
-import { type BidStrength } from "../core/bidding.ts";
+import { type BidState, type BidStrength } from "../core/bidding.ts";
 import { type PlayState } from "../core/play.ts";
+import { type RoundRecord } from "../core/playlog.ts";
 import {
   type Card,
   type GamePhase,
@@ -27,10 +28,20 @@ export interface UndoSnapshot {
   buriedCards: Card[];
   /** bottomRef 的值（原始底牌 / 已埋底牌） */
   bottom: Card[];
+  /** 本局实际埋底的人（炒地皮可能不是庄家） */
+  burier: PlayerPosition | null;
+  /** 炒地皮 · 反主队列（快照恢复后继续询问） */
+  robQueue: PlayerPosition[];
+  /** 叫主状态 / 主牌（炒地皮反主会改变它们） */
+  bidState: BidState;
+  trumpSuit: Suit | null;
+  bottomTrump: boolean;
   /** 日志：快照时的墩数（撤销时截断） */
   logTricks: number;
   /** 日志：快照时最后一墩的出牌数 */
   logLastPlays: number;
+  /** 日志里的主牌记录（反主撤销时一并回退） */
+  logTrump?: RoundRecord["trump"];
 }
 
 /** 报主泡泡（桌面中央短暂显示）：谁、亮主/反主、什么主、几张 */

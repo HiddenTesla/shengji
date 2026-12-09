@@ -348,6 +348,8 @@ export function collectTrick(
   bottomCards: Card[],
   trumpSuit: Suit | null,
   levelRank: Rank,
+  /** 闲家得分上限（炒地皮 = 200；null / 省略 = 不封顶） */
+  defendingCap: number | null = null,
 ): PlayResult {
   const winner = state.trick.winner ?? state.trick.leadPlayer;
   const cards = state.trick.plays.flatMap(p => p.cards);
@@ -375,7 +377,10 @@ export function collectTrick(
   const bottom = roundOver
     ? settleBottom(collected, bottomCards, state.banker, trumpSuit, levelRank)
     : null;
-  const defendingPoints = score.defendingPoints + (bottom?.points ?? 0);
+  const rawDefending = score.defendingPoints + (bottom?.points ?? 0);
+  const defendingPoints = defendingCap !== null
+    ? Math.min(rawDefending, defendingCap)
+    : rawDefending;
 
   return {
     hands,
