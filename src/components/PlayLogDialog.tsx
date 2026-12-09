@@ -14,6 +14,7 @@ import {
   decodeCardId,
 } from '../core/playlog.ts';
 import { type Door, doorLabel, doorOf } from '../core/hand.ts';
+import { copyText } from '../app/platform.ts';
 import {
   HandType,
   isPointCard,
@@ -218,32 +219,10 @@ export default function PlayLogDialog({
     [showingJson, open, format, serialize, record],
   );
 
-  /** 复制当前文本到剪贴板（非安全上下文时回退 execCommand） */
+  /** 复制当前文本到剪贴板（原生 / Web 差异交给 platform.copyText） */
   async function copyLog() {
-    const text = fullText;
-    if (!text) return;
-    let done = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      done = true;
-    }
-    catch {
-      // 权限被拒 / 非安全上下文：走下面的回退
-    }
-    if (!done) {
-      const area = document.createElement('textarea');
-      area.value = text;
-      area.style.position = 'fixed';
-      area.style.opacity = '0';
-      document.body.appendChild(area);
-      area.select();
-      try {
-        document.execCommand('copy');
-      }
-      finally {
-        area.remove();
-      }
-    }
+    if (!fullText) return;
+    await copyText(fullText);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
   }

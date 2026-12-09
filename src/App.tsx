@@ -91,6 +91,7 @@ import RedealDialog from "./components/dialogs/RedealDialog.tsx";
 import SeedDialog from "./components/dialogs/SeedDialog.tsx";
 import RulesDialog from "./components/dialogs/RulesDialog.tsx";
 import { type DeclareToast, type Hands, type UndoSnapshot } from "./app/types.ts";
+import { copyText, exitApp, onBackButton, saveTextFile } from "./app/platform.ts";
 import {
   BID_WINDOW_SECONDS,
   BOTTOM_COUNT,
@@ -173,6 +174,8 @@ function App() {
   const [confirmNewGame, setConfirmNewGame] = useState(false);
   /** 「重新发牌」确认框 */
   const [confirmRedeal, setConfirmRedeal] = useState(false);
+  /** 退出确认框（Android 返回键触发；Web 上不会出现） */
+  const [confirmExit, setConfirmExit] = useState(false);
   /** 重新发牌：随机种子 / 使用当前种子 / 指定种子 */
   const [redealMode, setRedealMode] = useState<"random" | "current" | "custom">("current");
   /** 重新发牌：「指定种子」的输入（字符串，便于编辑与校验） */
@@ -1094,32 +1097,80 @@ function App() {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [started]);
 
-  // ---- 「查看种子」：复制种子到剪贴板（非安全上下文回退 execCommand） ----
+  // ---- Android 返回键：先关最上层弹窗，其次确认退出（Web 上不触发） ----
+  /** 关掉最上层弹窗；返回是否关掉了一个（返回键的第一优先级） */
+  function closeTopmostOverlay(): boolean {
+    if (confirmStateImport) {
+      setConfirmStateImport(false);
+      setPendingImportedState(null);
+      return true;
+    }
+    if (stateImportOpen) {
+      setStateImportOpen(false);
+      return true;
+    }
+    if (stateExportOpen) {
+      setStateExportOpen(false);
+      return true;
+    }
+    if (playLogOpen) {
+      setPlayLogOpen(false);
+      return true;
+    }
+    if (initialHandsOpen) {
+      setInitialHandsOpen(false);
+      return true;
+    }
+    if (showTracker) {
+      setShowTracker(false);
+      return true;
+    }
+    if (showSeed) {
+      setShowSeed(false);
+      return true;
+    }
+    if (showRules) {
+      setShowRules(false);
+      return true;
+    }
+    if (showFlipLog) {
+      setShowFlipLog(false);
+      return true;
+    }
+    if (confirmRedeal) {
+      setConfirmRedeal(false);
+      return true;
+    }
+    if (confirmNewGame) {
+      setConfirmNewGame(false);
+      return true;
+    }
+    if (confirmExit) {
+      setConfirmExit(false);
+      return true;
+    }
+    return false;
+  }
+
+  // 返回键回调要通过 ref 读最新的 state（监听只注册一次）
+  const backHandlerRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    backHandlerRef.current = () => {
+      if (closeTopmostOverlay()) return;
+      // 开始界面没有进度可丢 → 直接退出；对局中先确认
+      if (started) {
+        setConfirmExit(true);
+        return;
+      }
+      void exitApp();
+    };
+  });
+  useEffect(() => onBackButton(() => backHandlerRef.current()), []);
+
+  // ---- 「查看种子」：复制种子到剪贴板（原生 / Web 差异交给 platform.copyText） ----
   async function copySeed() {
     if (dealSeed === null) return;
-    const text = String(dealSeed);
-    let done = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      done = true;
-    }
-    catch {
-      // 权限被拒 / 非安全上下文：走下面的回退
-    }
-    if (!done) {
-      const area = document.createElement("textarea");
-      area.value = text;
-      area.style.position = "fixed";
-      area.style.opacity = "0";
-      document.body.appendChild(area);
-      area.select();
-      try {
-        document.execCommand("copy");
-      }
-      finally {
-        area.remove();
-      }
-    }
+    await copyText(String(dealSeed));
     setSeedCopied(true);
     window.setTimeout(() => setSeedCopied(false), 1600);
   }
@@ -1231,19 +1282,11 @@ function App() {
   }
 
   function exportLog(format: "json" | "jsonc") {
-    const blob = new Blob([serializeLog(format)], {
-      type: "application/json;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${gameIdRef.current || "shengji"}.${
+    const fileName = `${gameIdRef.current || "shengji"}.${
       format === "jsonc" ? "jsonc" : "json"
     }`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    // Web = 浏览器下载；原生 = 写缓存 + 系统分享（WebView 里 <a download> 无效）
+    void saveTextFile(fileName, serializeLog(format));
   }
 
   function openPlayLog(mode: "plays" | "full") {
@@ -1455,19 +1498,10 @@ function App() {
     comment = "",
     lineEnding: ExportLineEnding = "lf",
   ) {
-    const blob = new Blob([serializeState(format, comment, lineEnding)], {
-      type: "application/json;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${gameIdRef.current || "shengji"}-state.${
+    const fileName = `${gameIdRef.current || "shengji"}-state.${
       format === "jsonc" ? "jsonc" : "json"
     }`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    void saveTextFile(fileName, serializeState(format, comment, lineEnding));
   }
 
   // 南家报主栏：发牌/叫主阶段显示（仅南家为手动时），窗口内始终可操作
@@ -1896,6 +1930,21 @@ function App() {
           setConfirmStateImport(false);
           setPendingImportedState(null);
         }}
+      />
+
+      {/* 退出确认：Android 返回键在对局中触发（Web 上没有这个入口） */}
+      <ConfirmDialog
+        open={confirmExit}
+        title="退出游戏？"
+        description="当前对局进度不会保存，退出后需要重新开局。确定退出吗？"
+        confirmLabel="退出"
+        cancelLabel="继续玩"
+        danger={true}
+        onConfirm={() => {
+          setConfirmExit(false);
+          void exitApp();
+        }}
+        onCancel={() => setConfirmExit(false)}
       />
 
       {/* 记牌器：按门统计已出 / 剩余（按视角排除本家手牌） */}
