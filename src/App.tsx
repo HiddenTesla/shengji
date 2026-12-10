@@ -293,6 +293,7 @@ function App() {
     snapHands: Hands,
     snapPlayState: PlayState | null,
     snapPhase: GamePhase,
+    actionCards?: { buried?: Card[]; played?: Card[] },
   ) {
     const rec = logRef.current;
     // 必须在 setHistory 之前取值：updater 是延迟执行的，届时日志 / 底牌已经被这一步改动
@@ -312,6 +313,8 @@ function App() {
     setHistory(prev => [...prev, {
       kind,
       manual,
+      buried: actionCards?.buried,
+      played: actionCards?.played,
       hands: snapHands,
       playState: snapPlayState,
       phase: snapPhase,
@@ -754,8 +757,8 @@ function App() {
       .flatMap(g => g.cards);
     const buried = flat.filter((_, i) => selectedIndices.has(i));
     if (buried.length !== BOTTOM_COUNT) return;
-    // 压入撤销点（埋底前的状态：埋底人 33 张、底牌未变）
-    pushSnapshot("bury", true, hands, playState, phase);
+    // 压入撤销点（埋底前的状态：埋底人 33 张、底牌未变）；记录埋入的牌，撤销后自动选中
+    pushSnapshot("bury", true, hands, playState, phase, { buried });
     applyBury(buryPos, buried);
   }
 
@@ -960,7 +963,14 @@ function App() {
         0,
         { partnerHand: hs[partnerOf(buryPos)] },
       );
-      pushSnapshot("bury", false, hs, playStateRef.current, GamePhase.Burying);
+      pushSnapshot(
+        "bury",
+        false,
+        hs,
+        playStateRef.current,
+        GamePhase.Burying,
+        { buried },
+      );
       applyBury(buryPos, buried);
     }, gameDelay(900));
     return () => clearTimeout(t);
@@ -1049,7 +1059,7 @@ function App() {
       if (!chk.ok) {
         console.warn("[AI] 非法出牌：", chk.reason, cards);
       }
-      pushSnapshot("play", false, hs, cur, GamePhase.Playing);
+      pushSnapshot("play", false, hs, cur, GamePhase.Playing, { played: cards });
       const res = applyPlay(hs, cur, cur.turn, cards, trumpSuitRef.current, levelRank);
       recordAppliedPlay(cur, res.state);
       const appliedPlay = res.state.trick.plays[res.state.trick.plays.length - 1];
@@ -1137,8 +1147,8 @@ function App() {
     const cards = flat.filter((_, i) => chosen.has(i));
     const v = validatePlay(playState, hands[playState.turn], cards, trumpSuit, levelRank);
     if (!v.ok) return;
-    // 压入撤销点（玩家出牌前的状态）
-    pushSnapshot("play", true, hands, playState, phase);
+    // 压入撤销点（玩家出牌前的状态）；记录打出的牌，撤销后自动选中
+    pushSnapshot("play", true, hands, playState, phase, { played: cards });
     const res = applyPlay(hands, playState, playState.turn, cards, trumpSuit, levelRank);
     recordAppliedPlay(playState, res.state);
     const appliedPlay = res.state.trick.plays[res.state.trick.plays.length - 1];
@@ -1156,9 +1166,14 @@ function App() {
 
   // ---- 提示：让 AI 选出建议的牌并选中（不打出 / 不确认） ----
   /** 把一手牌（Card[]）映射为 UI 选中下标（与 groupCardsForDisplay 顺序一致） */
-  function indicesOfCards(hand: Card[], cards: Card[]): Set<number> {
+  function indicesOfCards(
+    hand: Card[],
+    cards: Card[],
+    suit: Suit | null = trumpSuit,
+    rank: Rank = levelRank,
+  ): Set<number> {
     const ids = new Set(cards.map(c => c.id));
-    const flat = groupCardsForDisplay(hand, trumpSuit, levelRank)
+    const flat = groupCardsForDisplay(hand, suit, rank)
       .flatMap(g => g.cards);
     const result = new Set<number>();
     flat.forEach((card, index) => {
@@ -1259,7 +1274,24 @@ function App() {
     setTrumpSuit(snap.trumpSuit);
     setBottomTrump(snap.bottomTrump);
     bottomRef.current = snap.bottom;
-    setSelectedIndices(new Set());
+    // 撤销回到埋底 / 出牌阶段：把刚操作过的牌放回手牌后保持选中
+    const buryPos = snap.phase === GamePhase.Burying ? snap.burier : null;
+    const playTurn = snap.phase === GamePhase.Playing && snap.manual
+      ? (snap.playState?.turn ?? null)
+      : null;
+    if (buryPos !== null && snap.buried && snap.buried.length > 0) {
+      setSelectedIndices(
+        indicesOfCards(snap.hands[buryPos], snap.buried, snap.trumpSuit, levelRank),
+      );
+    }
+    else if (playTurn !== null && snap.played && snap.played.length > 0) {
+      setSelectedIndices(
+        indicesOfCards(snap.hands[playTurn], snap.played, snap.trumpSuit, levelRank),
+      );
+    }
+    else {
+      setSelectedIndices(new Set());
+    }
     if (logRef.current) {
       logRef.current.trump = snap.logTrump;
       truncateRecord(

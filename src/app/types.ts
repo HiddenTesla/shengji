@@ -21,6 +21,10 @@ export interface UndoSnapshot {
   kind: "bury" | "play";
   /** 是否由玩家（手动）做出；false = 托管 AI 动作 */
   manual: boolean;
+  /** 该动作埋入的底牌（仅埋底动作；撤销回到埋底阶段时自动选中） */
+  buried?: Card[];
+  /** 该动作打出的牌（仅出牌动作；撤销回到出牌阶段时自动选中） */
+  played?: Card[];
   hands: Hands;
   playState: PlayState | null;
   phase: GamePhase;
