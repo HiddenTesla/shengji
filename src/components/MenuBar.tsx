@@ -5,6 +5,10 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SPEED_LEVELS } from '../utils/speed.ts';
+import {
+  DECLARE_STRATEGIES,
+  type DeclareStrategyId,
+} from '../core/declare/index.ts';
 
 interface MenuBarProps {
   /** 点击「新的一局」：只负责发起请求，由 App 弹确认框 */
@@ -31,6 +35,10 @@ interface MenuBarProps {
   rightClickConfirm?: boolean;
   /** 选择是否开启「增强鼠标右键」（「选项 → 增强鼠标右键 → 开启 / 关闭」） */
   onChangeRightClick?: (enabled: boolean) => void;
+  /** 当前托管 AI 的报主策略 */
+  declareStrategy: DeclareStrategyId;
+  /** 选择报主策略（「AI → 报主策略」） */
+  onChangeDeclareStrategy: (id: DeclareStrategyId) => void;
   /** 是否已有本局（已发过牌）：false = 开始界面，依赖本局的菜单项置灰 */
   hasActiveRound?: boolean;
 }
@@ -67,7 +75,7 @@ function MenuItem({ onClick, checked, disabled, children }: {
   );
 }
 
-type MenuKey = 'game' | 'view' | 'options'
+type MenuKey = 'game' | 'view' | 'options' | 'ai'
 
 export default function MenuBar({
   onNewGame,
@@ -82,6 +90,8 @@ export default function MenuBar({
   onChangeSpeed,
   rightClickConfirm = true,
   onChangeRightClick,
+  declareStrategy,
+  onChangeDeclareStrategy,
   hasActiveRound = true,
 }: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
@@ -251,6 +261,48 @@ export default function MenuBar({
                     onClick={() => closeThen(() => onChangeSpeed(level))}
                   >
                     {level}
+                  </MenuItem>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* AI 专属菜单：只放托管 AI 的行为开关，避免和游戏 / 查看 / 选项混在一起 */}
+      <div className="menu-bar__group">
+        <button
+          className={buttonClassName('ai')}
+          onClick={() => toggle('ai')}
+          aria-haspopup="menu"
+          aria-expanded={openMenu === 'ai'}
+          title="托管 AI 的策略设置"
+        >
+          AI
+        </button>
+
+        {openMenu === 'ai' && (
+          <div role="menu" className="menu-bar__dropdown">
+            {/* 光标移到「报主策略」上，右侧展开策略子菜单 */}
+            <div className="menu-bar__submenu-group">
+              <button
+                role="menuitem"
+                aria-haspopup="menu"
+                className="menu-bar__item menu-bar__item--parent"
+              >
+                报主策略
+                <span className="menu-bar__arrow">▸</span>
+              </button>
+              <div role="menu" className="menu-bar__submenu">
+                {DECLARE_STRATEGIES.map(strategy => (
+                  <MenuItem
+                    key={strategy.id}
+                    checked={declareStrategy === strategy.id}
+                    onClick={() => closeThen(() => onChangeDeclareStrategy(strategy.id))}
+                  >
+                    <span title={strategy.description}>
+                      {strategy.name}
+                    </span>
                   </MenuItem>
                 ))}
               </div>

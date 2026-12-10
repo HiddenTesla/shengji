@@ -24,7 +24,6 @@ import { createDecks, shuffleCards, dealCards, randomSeed, parseSeed, type Seed 
 import {
   type Declaration,
   type BidState,
-  aiChooseDeclare,
   aiChooseRob,
   canDeclareWhileDealing,
   canOverride,
@@ -35,6 +34,12 @@ import {
   isSelfOverride,
   robbingQueue,
 } from "./core/bidding.ts";
+import {
+  type DeclareStrategyId,
+  DECLARE_STRATEGY_OMNISCIENT,
+  DEFAULT_DECLARE_STRATEGY,
+  chooseDeclaration,
+} from "./core/declare/index.ts";
 import { aiChooseBury, countPoints } from "./core/bury.ts";
 import {
   type LapBoard,
@@ -123,6 +128,10 @@ function App() {
   const [gameSpeed, setGameSpeed] = useState(3);
   /** 增强鼠标右键：开启后右键 = 点「出牌 / 埋底」（同时屏蔽浏览器右键菜单） */
   const [rightClickConfirm, setRightClickConfirm] = useState(true);
+  /** 托管 AI 的报主策略（「AI → 报主策略」），默认沿用原来的「原始人」 */
+  const [declareStrategy, setDeclareStrategy] = useState<DeclareStrategyId>(
+    DEFAULT_DECLARE_STRATEGY,
+  );
   const [playerModes, setPlayerModes] = useState<Record<PlayerPosition, PlayerMode>>({
     E: PlayerMode.Auto,
     S: PlayerMode.Manual,
@@ -841,20 +850,38 @@ function App() {
   // ---- 托管玩家：AI 自动报主 ----
   // 发牌阶段按「当前已翻开的牌」评估，牌每翻一张都会重新评估；
   // 叫主阶段每次当前声明变化后重新评估，因此可以连续出现「亮主 → 反主 → 无主」。
+  // 全知策略（预知全场手牌）需要完整的四手牌，所以等发牌结束、进入叫主阶段才评估。
   useEffect(() => {
     if (phase !== GamePhase.Dealing && phase !== GamePhase.BiddingTrump) return;
     if (flipping) return;
     const hs = handsRef.current;
     if (!hs) return;
+    if (
+      declareStrategy === DECLARE_STRATEGY_OMNISCIENT
+      && rules.variant !== GAME_VARIANT_CHAODIPI
+      && phase === GamePhase.Dealing
+    ) {
+      return;
+    }
 
     const current = bidState.current;
     // 炒地皮发牌阶段的庄家：已指定庄家时用预设值；抢庄局 = 当前亮主者。
     const biddingBanker = presetBankerRef.current ?? current?.player ?? null;
+    // 全知策略要「预知」整副手牌：发牌阶段 hands 只是已翻开的前缀
+    const fullHands = fullHandsRef.current ?? hs;
     // 同花色补强（自保）始终允许；换门 / 改无主是否允许由规则决定
     let chosen: Declaration | null = null;
     for (const pos of ALL_POSITIONS) {
       if (playerModes[pos] !== PlayerMode.Auto) continue;
-      const decl = aiChooseDeclare(hs[pos], levelRank, current, pos, rules);
+      const decl = chooseDeclaration({
+        visibleHands: hs,
+        fullHands,
+        levelRank,
+        current,
+        player: pos,
+        rules,
+        strategy: declareStrategy,
+      });
       if (!decl || !canOverride(decl, current, rules)) continue;
       // 炒地皮发牌阶段：只有庄家可以反主，其他人不能反主
       if (!canDeclareWhileDealing(decl, current, rules.variant, biddingBanker)) continue;
@@ -877,7 +904,7 @@ function App() {
     }, gameDelay(800));
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, bidState, playerModes, flipping, levelRank, hands, rules]);
+  }, [phase, bidState, playerModes, flipping, levelRank, hands, rules, declareStrategy]);
 
   // ---- 炒地皮 · 反主（炒底） ----
   const robTurn: PlayerPosition | null = robQueue[0] ?? null;
@@ -1423,6 +1450,8 @@ function App() {
       onChangeSpeed={setGameSpeed}
       rightClickConfirm={rightClickConfirm}
       onChangeRightClick={setRightClickConfirm}
+      declareStrategy={declareStrategy}
+      onChangeDeclareStrategy={setDeclareStrategy}
       hasActiveRound={started}
     />
   );
