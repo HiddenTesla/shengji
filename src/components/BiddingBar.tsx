@@ -280,20 +280,36 @@ function SuitColumn({
   const pairBlocked = pair !== null && current !== null
     && isSelfOverride(pair, current)
     && !rules.allowSelfOverride;
-  const pairSelfProtect = pair !== null && current !== null
+  /** 自己已经用单张亮了这门花色 → 再出一对就是「自保」 */
+  const selfProtectLabel = current !== null
     && current.player === player
-    && pair.suit === current.suit
-    && pair.strength > current.strength;
+    && current.suit === suit
+    && current.strength === BidStrength.Single;
+  /** 自己已经用一对级牌亮了这门花色（已经自保过） */
+  const alreadyProtected = current !== null
+    && current.player === player
+    && current.suit === suit
+    && current.strength === BidStrength.Pair;
   const pairTitle = pairBlocked
     ? '不允许反自己亮的主'
-    : pairSelfProtect
-      ? '自保：同花色补成对子'
-      : '以对子反主';
+    : selfProtectLabel
+      ? pair
+        ? '自保：用同花色的第二张级牌补成对子'
+        : '自保：还需要一张同花色级牌'
+      : alreadyProtected
+        ? '该花色已经自保（已亮对子），无需再报'
+        : pair
+          ? '以对子反主'
+          : '需要两张同花色级牌';
 
   const singleEnabled = canAct && single !== null && canOverride(single, current, rules);
   const pairEnabled = canAct && pair !== null && canOverride(pair, current, rules);
 
-  const singleTitle = levelCount >= 1 ? '报主该花色（亮一张）' : '无该花色级牌';
+  const singleTitle = levelCount === 0
+    ? '无该花色级牌'
+    : selfProtectLabel
+      ? '该花色已亮单张：再用一张同花色级牌即自保'
+      : '报主该花色（亮一张）';
 
   return (
     <div className={isCurrent
@@ -321,16 +337,14 @@ function SuitColumn({
         {nonLevelCount}
       </span>
 
-      {/* 反主按钮（仅当持有对子） */}
-      {pair && (
-        <BarButton
-          label="反主"
-          color={color}
-          enabled={pairEnabled}
-          onClick={() => onBid(pair)}
-          title={pairTitle}
-        />
-      )}
+      {/* 反主 / 自保：始终占位（发牌过程中位置不跳），能点时高亮 */}
+      <BarButton
+        label={selfProtectLabel ? '自保' : '反主'}
+        color={color}
+        enabled={pairEnabled}
+        onClick={() => pair && onBid(pair)}
+        title={pairTitle}
+      />
     </div>
   );
 }

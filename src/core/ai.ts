@@ -7,7 +7,7 @@ import type { Hands, PlayState } from "./play.ts";
 import { ALL_POSITIONS, HandType, Rank, Suit, nextPlayer, teamOf, type Card } from "./types.ts";
 import { leadPairUnits } from "./ai/common.ts";
 import { chooseScoredFollow } from "./ai/followSelect.ts";
-import { aceLeadBonus, acePairLeadPenalty, leadJokerPenalty, safePointLeadBonus, sacrificePairLeadBonus, splitBigPairPenalty, splitKingLeadBonus } from "./ai/leadBonuses.ts";
+import { aceLeadBonus, acePairBaitBonus, acePairLeadPenalty, leadJokerPenalty, safePointLeadBonus, sacrificePairLeadBonus, splitBigPairPenalty, splitKingLeadBonus, topTrumpPairBaitBonus } from "./ai/leadBonuses.ts";
 import { generateThrowLeadCandidates, generateTractorLeadCandidates, scoreMultiLead, scoreRuffBaitLead, scoreWinningMultiLead } from "./ai/leadCandidates.ts";
 import { breakStructurePenalty, bigTrumpEmptyTrickPenalty, giveAwayDoorBossPenalty, pointCardPassPenalty, pointFeedBigTrumpPenalty } from "./ai/followBonuses.ts";
 import { searchTrick } from "./ai/search.ts";
@@ -141,11 +141,20 @@ export function aiChoosePlay(
         const sacrificeBonus = ruffBaitScore !== null
           ? 0
           : sacrificePairLeadBonus(cards, lead, hands, player, trumpSuit, levelRank);
+        // 小对子钓出对手最强主牌对（对大王 / 对小王 / 级牌对）→ 送分便宜，换掉控制牌
+        const topPairBait = topTrumpPairBaitBonus(
+          cards, lead, hands, player, trumpSuit, levelRank,
+        );
+        // 小对子钓出对手的一对 A（本墩送分 ≤ 15 才算划算）→ 与「副牌对子敢弃」互斥
+        const acePairBait = ruffBaitScore !== null
+          ? 0
+          : acePairBaitBonus(cards, lead, hands, player, trumpSuit, levelRank);
+        const pairBaitBonus = acePairBait > 0 ? acePairBait : sacrificeBonus;
         const score = (ruffBaitScore !== null
           ? ruffBaitScore
           : (scoreWinningMultiLead(cards, lead, hands, player, trumpSuit, levelRank)
             ?? scoreMultiLead(cards, lead, hands, player, trumpSuit, levelRank))
-            - holdPenalty) + aceBonus + sacrificeBonus;
+            - holdPenalty) + aceBonus + pairBaitBonus + topPairBait;
         if (score > bestScore) {
           bestScore = score;
           bestCards = cards;

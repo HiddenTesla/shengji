@@ -6,10 +6,14 @@ import { type Seed } from "../../core/deck.ts";
 import { LEVEL_RANKS } from "../../core/rank.ts";
 import {
   ALL_POSITIONS,
+  GAME_VARIANT_CHAODIPI,
+  GAME_VARIANT_NAMES,
+  GAME_VARIANT_STANDARD,
   POSITION_NAME_ZH,
   PlayerPosition,
   RANK_NAME,
   Rank,
+  type GameVariant,
   type RuleOptions,
 } from "../../core/types.ts";
 import ConfirmDialog from "../ConfirmDialog.tsx";
@@ -76,6 +80,25 @@ export default function NewGameDialog({
       </div>
       <div className="rules-dialog__list rules-dialog__list--options">
         <label className="option-row">
+          玩法
+          <select
+            className="option-select"
+            value={rules.variant}
+            onChange={event => onRulesChange({
+              ...rules,
+              variant: event.target.value as GameVariant,
+            })}
+          >
+            {([GAME_VARIANT_STANDARD, GAME_VARIANT_CHAODIPI]).map(variant => (
+              <option key={variant} value={variant} className="option-item">
+                {GAME_VARIANT_NAMES[variant]}
+              </option>
+            ))}
+          </select>
+          <span className="option-hint">炒地皮：反主者拿底重埋、闲家 200 封顶</span>
+        </label>
+
+        <label className="option-row">
           初始等级
           <select
             className="option-select"
@@ -102,6 +125,27 @@ export default function NewGameDialog({
             })}
           />
           允许反自己亮的主
+        </label>
+
+        <label
+          className={rules.variant === GAME_VARIANT_CHAODIPI
+            ? "option-row"
+            : "option-row option-row--disabled"}
+          title={rules.variant === GAME_VARIANT_CHAODIPI
+            ? "闲家埋底时，若末墩庄家方（含对家）大出，则按常规抠底倍数从闲家得分中扣分"
+            : "仅炒地皮可用"}
+        >
+          <input
+            type="checkbox"
+            className="option-checkbox"
+            checked={rules.chaodipiCounterBottom}
+            disabled={rules.variant !== GAME_VARIANT_CHAODIPI}
+            onChange={event => onRulesChange({
+              ...rules,
+              chaodipiCounterBottom: event.target.checked,
+            })}
+          />
+          闲家埋底时庄家方可反抠底
         </label>
       </div>
 

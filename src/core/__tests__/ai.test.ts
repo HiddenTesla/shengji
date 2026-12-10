@@ -664,6 +664,54 @@ describe('AI 领出：副牌对子「敢弃」', () => {
     expectEqual(leadOf(hands, PlayerPosition.East), ['H8', 'H8'], '东家领出');
   });
 
+  it('钓对 A：送分算到 15（对手跟出的 K 只记 5 分）→ 仍然领出对子', () => {
+    // 我方 ♥88（0 分）+ 对家被逼跟 ♥10（10 分）+ 另一个对手被逼跟 ♥K（按 5 分）
+    // = 15 分 ≤ 15 → 换掉对手的一对 ♥A 值得打。
+    // 南家手里有 ♣AKK 这种强势副牌，所以这里不是靠「对手没强势副牌」那条规则。
+    const hands = handsOf(
+      [
+        c(Suit.Heart, R.Eight), c(Suit.Heart, R.Eight), c(Suit.Club, R.Three),
+        c(Suit.Diamond, R.Four), c(Suit.Club, R.Five), c(Suit.Diamond, R.Six),
+      ],
+      [
+        c(Suit.Heart, R.Ace), c(Suit.Heart, R.Ace), c(Suit.Club, R.Ace),
+        c(Suit.Club, R.King), c(Suit.Club, R.King), c(Suit.Club, R.Seven),
+      ],
+      [
+        c(Suit.Heart, R.Ten), c(Suit.Heart, R.Three), c(Suit.Club, R.Nine),
+        c(Suit.Diamond, R.Nine), c(Suit.Club, R.Ten), c(Suit.Diamond, R.Ten),
+      ],
+      [
+        c(Suit.Heart, R.King), c(Suit.Heart, R.Seven), c(Suit.Club, R.Jack),
+        c(Suit.Diamond, R.Jack), c(Suit.Club, R.Three), c(Suit.Diamond, R.Three),
+      ],
+    );
+    expectEqual(leadOf(hands, PlayerPosition.East), ['H8', 'H8'], '东家领出');
+  });
+
+  it('钓对 A：送分 20（对手跟出的 10 照 10 分算）→ 不领出这个对子', () => {
+    // 同一个局面，只把北家的 ♥K 换成 ♥10：0 + 10 + 10 = 20 > 15，这墩太贵。
+    const hands = handsOf(
+      [
+        c(Suit.Heart, R.Eight), c(Suit.Heart, R.Eight), c(Suit.Club, R.Three),
+        c(Suit.Diamond, R.Four), c(Suit.Club, R.Five), c(Suit.Diamond, R.Six),
+      ],
+      [
+        c(Suit.Heart, R.Ace), c(Suit.Heart, R.Ace), c(Suit.Club, R.Ace),
+        c(Suit.Club, R.King), c(Suit.Club, R.King), c(Suit.Club, R.Seven),
+      ],
+      [
+        c(Suit.Heart, R.Ten), c(Suit.Heart, R.Three), c(Suit.Club, R.Nine),
+        c(Suit.Diamond, R.Nine), c(Suit.Club, R.Ten), c(Suit.Diamond, R.Ten),
+      ],
+      [
+        c(Suit.Heart, R.Ten), c(Suit.Heart, R.Seven), c(Suit.Club, R.Jack),
+        c(Suit.Diamond, R.Jack), c(Suit.Club, R.Three), c(Suit.Diamond, R.Three),
+      ],
+    );
+    expectEqual(leadOf(hands, PlayerPosition.East), ['H8'], '东家领出');
+  });
+
   it('对手接牌后没有强势副牌（无 AKK / 拖拉机）→ 愿意先送小对子', () => {
     const hands = handsOf(
       [
@@ -985,5 +1033,61 @@ describe('AI 领出：整手牌能一把打出且对手压不过 → 全部打�
       [c(Suit.Heart, R.Three), c(Suit.Heart, R.Six)],
     );
     expectEqual(leadOf(hands, PlayerPosition.East), ['H5', 'H5'], '东家领出');
+  });
+});
+
+describe('多张跟牌：断门毙甩牌时用最省的主牌', () => {
+  // 这一组用「主 ♣、级牌 2」：南家断♠，手里的主牌门是 ♣ + ♦2 + 王
+  const TRUMP_CLUB: Suit = Suit.Club;
+  const LEVEL_TWO = Rank.Two;
+
+  /** 东家甩 ♠K ♠Q ♠Q、北家跟 ♠8 ♠7 ♠6、西家垫 ♥Q ♦J ♠10 之后的局面（轮到南家） */
+  function afterEastThrow(south: Card[]) {
+    const hands = handsOf(
+      [c(Suit.Spade, R.King), c(Suit.Spade, R.Queen), c(Suit.Spade, R.Queen), c(Suit.Club, R.Four)],
+      south,
+      [c(Suit.Heart, R.Queen), c(Suit.Diamond, R.Jack), c(Suit.Spade, R.Ten), c(Suit.Club, R.Six)],
+      [c(Suit.Spade, R.Eight), c(Suit.Spade, R.Seven), c(Suit.Spade, R.Six), c(Suit.Club, R.Five)],
+    );
+    let result = applyPlay(
+      hands, createPlayState(PlayerPosition.East), PlayerPosition.East,
+      hands[PlayerPosition.East].slice(0, 3), TRUMP_CLUB, LEVEL_TWO,
+    );
+    result = applyPlay(
+      result.hands, result.state, PlayerPosition.North,
+      result.hands[PlayerPosition.North].slice(0, 3), TRUMP_CLUB, LEVEL_TWO,
+    );
+    result = applyPlay(
+      result.hands, result.state, PlayerPosition.West,
+      result.hands[PlayerPosition.West].slice(0, 3), TRUMP_CLUB, LEVEL_TWO,
+    );
+    return aiChoosePlay(result.state, result.hands, TRUMP_CLUB, LEVEL_TWO)
+      .map(card => `${card.suit}${RANK_NAME[card.rank]}`)
+      .sort();
+  }
+
+  it('有一对级牌可用时，不拿对小王去毙只有 20 分的甩牌', () => {
+    // 用户 2026-12 反馈（.examples/AI-误用对小王毙.jsonc）：
+    // 本墩只有 ♠K + ♠10 = 20 分，南家断 ♠、手上既有「对小王」也有一对 ♦2（级牌）。
+    // 炸牌成本里原本给级牌 +8、给王 +0，于是小王（14）被算得比副级牌（12+8=20）还便宜，
+    // 「最省盖毙」推出的是对小王。正确应是一对级牌 + 最便宜的 ♣3。
+    const chosen = afterEastThrow([
+      c(Suit.Club, R.Three), c(Suit.Club, R.Six), c(Suit.Club, R.Seven), c(Suit.Club, R.Eight),
+      c(Suit.Club, R.Nine), c(Suit.Club, R.Queen), c(Suit.Club, R.Ace),
+      c(Suit.Diamond, R.Two), c(Suit.Diamond, R.Two), c(Suit.Diamond, R.Ten),
+      c(Suit.Joker, R.SmallJoker), c(Suit.Joker, R.SmallJoker), c(Suit.Joker, R.BigJoker),
+    ]);
+    expectEqual(chosen, ['C3', 'D2', 'D2'], '南家跟牌');
+  });
+
+  it('只有一对小王能毙时，仍然用对小王把这一墩拿下来', () => {
+    // 没有一对级牌可用时，对小王就是最省的毙法；不毙会白送这 20 分。
+    const chosen = afterEastThrow([
+      c(Suit.Club, R.Three), c(Suit.Club, R.Seven), c(Suit.Club, R.Nine),
+      c(Suit.Club, R.Queen), c(Suit.Club, R.Ace), c(Suit.Diamond, R.Ten),
+      c(Suit.Diamond, R.Three), c(Suit.Heart, R.Two),
+      c(Suit.Joker, R.SmallJoker), c(Suit.Joker, R.SmallJoker),
+    ]);
+    expectEqual(chosen, ['C3', 'J小王', 'J小王'], '南家跟牌');
   });
 });

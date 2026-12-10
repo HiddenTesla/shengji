@@ -112,11 +112,17 @@ export function sortByStrengthAsc(
 
 /**
  * 垫牌优先级分档（数字越小越先送出去）：
- *   0 — 0 分小牌（3 / 4 / 6 / 7 / 8 / 9 / J）：送出去不亏分
+ *   0 — 0 分小牌（2 / 3 / 6 / 7 / 8 / 9 / J）：送出去不亏分
  *   1 — 5：送出去等于白送对手 5 分，比小牌更该留着
- *   2 — 10 / Q / K / A：分牌或大牌，最后才动
+ *   2 — 10 / Q / K / A 与**级牌**：大牌（或分牌），最后才动
+ *
+ * 分档只区分「有没有分 / 是不是大牌」，**同一档内一律按门内槽位（实际大小）排序**。
+ * 级牌必须进第 2 档：它没有分（只有 5 / 10 / K 是分牌），但槽位在 A 之上
+ * （有主时副级牌 12 / 主级牌 13），按点数分档会被误判成「0 分小牌」而最先送出去
+ * （`.examples/AI-南为何优先跟级牌4.jsonc`：南家留 ♦Q ♦A，却把三张级牌 4 全垫了）。
  */
-function discardBucket(card: Card): number {
+function discardBucket(card: Card, levelRank: Rank): number {
+  if (card.rank === levelRank) return 2;
   if (card.rank === R.Five) return 1;
   if (!isPointCard(card.rank) && card.rank <= R.Jack) return 0;
   return 2;
@@ -125,7 +131,7 @@ function discardBucket(card: Card): number {
 function discardKey(card: Card, trumpSuit: Suit | null, levelRank: Rank): number {
   const tier = card.suit === S.Joker || isTrump(card, trumpSuit, levelRank) ? 1 : 0;
   return tier * 1000
-    + discardBucket(card) * 100
+    + discardBucket(card, levelRank) * 100
     + slotOf(card, trumpSuit, levelRank);
 }
 

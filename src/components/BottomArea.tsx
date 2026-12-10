@@ -23,7 +23,9 @@ interface BottomAreaProps {
   isDealing: boolean;
   isBidding: boolean;
   banker: PlayerPosition | null;
-  bankerIsAuto: boolean;
+  /** 实际埋底的人（常规 = 庄家；炒地皮反主后可能不是庄家） */
+  burier: PlayerPosition | null;
+  burierIsAuto: boolean;
   autoPaused: boolean;
   selectedCount: number;
   selectedBuriedPoints: number;
@@ -46,7 +48,7 @@ interface BottomAreaProps {
   canSelectHand: boolean;
   selectedIndices?: Set<number>;
   onToggleCard?: (index: number) => void;
-  buryingManualBanker: boolean;
+  buryingManual: boolean;
   bottomOriginIds?: Set<string>;
 
   southMode: PlayerMode;
@@ -58,7 +60,8 @@ export default function BottomArea({
   isDealing,
   isBidding,
   banker,
-  bankerIsAuto,
+  burier,
+  burierIsAuto,
   autoPaused,
   selectedCount,
   selectedBuriedPoints,
@@ -78,7 +81,7 @@ export default function BottomArea({
   canSelectHand,
   selectedIndices,
   onToggleCard,
-  buryingManualBanker,
+  buryingManual,
   bottomOriginIds,
   southMode,
   onToggleMode,
@@ -88,8 +91,8 @@ export default function BottomArea({
       <div className="bottom-header">
         <div className="bottom-header__left">
           <span className="bottom-title">
-            {isBurying && banker === Pos.South
-              ? `庄家（${POSITION_NAME_ZH[banker]}家）埋底`
+            {isBurying && burier === Pos.South
+              ? `${POSITION_NAME_ZH[burier]}家埋底`
               : "南家（你）"}
           </span>
           <PlayerModeButton
@@ -104,11 +107,11 @@ export default function BottomArea({
       </div>
 
       {/* 埋底控制栏 */}
-      {isBurying && banker && (
+      {isBurying && burier && (
         <div className="center-row center-row--spaced">
           <BottomCards
-            banker={banker}
-            auto={bankerIsAuto}
+            banker={burier}
+            auto={burierIsAuto}
             paused={autoPaused}
             selectedCount={selectedCount}
             requiredCount={requiredBottomCount}
@@ -139,11 +142,11 @@ export default function BottomArea({
       </div>
 
       <div className="hand-row" data-player-hand={Pos.South}>
-        {isBurying && bankerIsAuto ? (
+        {isBurying && burierIsAuto ? (
           <div className="auto-bury">
             {autoPaused
               ? "⏸ 托管已暂停（点「继续托管」或把庄家切为手动）"
-              : `🤖 ${banker ? `${POSITION_NAME_ZH[banker]}家` : ""}托管埋底中…`}
+              : `🤖 ${burier ? `${POSITION_NAME_ZH[burier]}家` : ""}托管埋底中…`}
           </div>
         ) : (
           <PlayerHand
@@ -152,7 +155,7 @@ export default function BottomArea({
             levelRank={levelRank}
             selectedIndices={canSelectHand ? selectedIndices : undefined}
             onToggleCard={canSelectHand ? onToggleCard : undefined}
-            sourceCardIds={buryingManualBanker && banker === Pos.South
+            sourceCardIds={buryingManual && burier === Pos.South
               ? bottomOriginIds
               : undefined}
           />

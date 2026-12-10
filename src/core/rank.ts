@@ -182,22 +182,43 @@ export interface LevelChange {
  *   ≥ 160 分        → 换庄，每多 40 分闲家再升 1 级（上不封顶）：
  *                     升级级数 = floor((得分 − 80) / 40)
  *
+ * 负分（炒地皮「庄家反抠底」可能出现）：
+ *   0 至 -35 分     → 庄家连庄，升 3 级
+ *   之后每 -40 分再加 1 级（-40 ~ -75 → 升 4，-80 ~ -115 → 升 5 …）
+ *   最低按 -200 分计算（升 8 级）；**显示仍用实际分数**。
+ *
  * （得分必为 5 的倍数，故 35/40 与 75/80 的边界不产生歧义）
+ *
+ * @param levelCap 正分上限（炒地皮 = 200）：只影响升级级数，**显示仍用实际分数**
  */
-export function calculateLevelChange(defendingPoints: number): LevelChange {
+export function calculateLevelChange(
+  defendingPoints: number,
+  levelCap: number | null = null,
+): LevelChange {
+  if (defendingPoints < 0) {
+    const capped = Math.max(defendingPoints, -200);
+    return {
+      side: 'banker',
+      switchBanker: false,
+      steps: 3 + Math.floor(Math.abs(capped) / 40),
+    };
+  }
   if (defendingPoints <= 0) {
     return { side: 'banker', switchBanker: false, steps: 3 };
   }
-  if (defendingPoints < 40) {
+  const scored = levelCap !== null
+    ? Math.min(defendingPoints, levelCap)
+    : defendingPoints;
+  if (scored < 40) {
     return { side: 'banker', switchBanker: false, steps: 2 };
   }
-  if (defendingPoints < 80) {
+  if (scored < 80) {
     return { side: 'banker', switchBanker: false, steps: 1 };
   }
   return {
     side: 'defender',
     switchBanker: true,
-    steps: Math.floor((defendingPoints - 80) / 40),
+    steps: Math.floor((scored - 80) / 40),
   };
 }
 
@@ -257,8 +278,9 @@ export function settleLevel(
   defendingPoints: number,
   banker: PlayerPosition,
   board: LevelBoard,
+  levelCap: number | null = null,
 ): LevelSettlement {
-  const change = calculateLevelChange(defendingPoints);
+  const change = calculateLevelChange(defendingPoints, levelCap);
   const bankerTeam = teamOf(banker);
   const upgradingTeam = change.side === 'banker'
     ? bankerTeam

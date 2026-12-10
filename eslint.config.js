@@ -8,7 +8,13 @@ import stylistic from '@stylistic/eslint-plugin';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', '*.tsbuildinfo'],
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      '*.tsbuildinfo',
+      // Capacitor 生成的安卓工程（含 Gradle 产物里的 native-bridge.js 等，不归本项目 lint）
+      'android/**',
+    ],
   },
   {
     files: ['**/*.{ts,tsx}'],

@@ -5,12 +5,17 @@
 import {
   type Card,
   type CardId,
+  type GameVariant,
   type PlayerPosition,
   type RuleOptions,
   Suit,
   Rank,
+  ALL_POSITIONS,
+  GAME_VARIANT_CHAODIPI,
+  GAME_VARIANT_STANDARD,
   SUIT_SYMBOL,
   DEFAULT_RULE_OPTIONS,
+  nextPlayer,
 } from './types.ts';
 import { evaluateTrumpStrength } from './trump.ts';
 
@@ -135,6 +140,34 @@ export function getPossibleDeclarations(
 }
 
 /**
+ * 声明的「叫品大小」。
+ *
+ * 常规升级：单张 < 对子 < 对小王 < 对大王（同档对子之间不分花色）。
+ * 炒地皮：单张 < 对♦ < 对♣ < 对♥ < 对♠ < 对小王 < 对大王。
+ *   「发牌阶段亮的单张（无自保、也不是无主）小于任何一对」，
+ *   且两个单张之间不能互相反（大小相同）。
+ */
+export function bidPower(decl: Declaration, variant: GameVariant): number {
+  if (variant === GAME_VARIANT_STANDARD) return decl.strength;
+  if (decl.strength === BidStrength.Single) return 0;
+  if (decl.suit === null) {
+    return decl.strength === BidStrength.BigJokerPair ? 6 : 5;
+  }
+  switch (decl.suit) {
+    case Suit.Diamond:
+      return 1;
+    case Suit.Club:
+      return 2;
+    case Suit.Heart:
+      return 3;
+    case Suit.Spade:
+      return 4;
+    default:
+      return 0;
+  }
+}
+
+/**
  * 自己压自己的情形是否属于「反自己亮的主」。
  *
  * - 自保：同一报品内的补强（有主花色下「单张 → 对子」）——不算自反；
@@ -155,11 +188,59 @@ export function canOverride(
   rules: RuleOptions = DEFAULT_RULE_OPTIONS,
 ): boolean {
   if (!current) return true;
-  if (next.strength <= current.strength) return false;
+  if (bidPower(next, rules.variant) <= bidPower(current, rules.variant)) return false;
   if (next.player !== current.player) return true;
   // 同一报品补强（自保）允许；换门 / 改无主属「反自己」，由规则控制
   if (!isSelfOverride(next, current)) return true;
   return rules.allowSelfOverride;
+}
+
+/**
+ * 炒地皮 · 发牌阶段是否允许这次声明。
+ *
+ * 有人亮主后：
+ *   - 亮主者可以同花色「单张 → 对子」自保（不能换门 / 改无主）；
+ *   - **只有庄家**可以在叫品更大时反主（庄家自己不能反自己）；
+ *   - 其他玩家不能反主。
+ *
+ * @param banker 发牌阶段的庄家（未指定庄家的抢庄局传 null）
+ */
+export function canDeclareWhileDealing(
+  decl: Declaration,
+  current: Declaration | null,
+  variant: GameVariant,
+  banker: PlayerPosition | null = null,
+): boolean {
+  if (variant !== GAME_VARIANT_CHAODIPI || current === null) return true;
+  if (decl.player === current.player) {
+    // 亮主者只能同花色自保，不能换门 / 改无主（仍不能反自己）
+    return decl.suit === current.suit;
+  }
+  // 只有庄家可以反别人的主
+  return banker !== null && decl.player === banker;
+}
+
+/**
+ * 炒地皮的出手顺序：从埋底者的下家开始，跳过
+ *   1) 埋底者本人（不能反自己刚埋的底牌）；
+ *   2) 当前叫品持有者（自己不能反自己）。
+ * 其余玩家依次获得一次反主机会。
+ *
+ * 注意「埋底者」与「叫品持有者」可能不是同一人（指定庄家 / 抢庄局里庄家不是亮主者）：
+ * 此时庄家埋完底**不能立即反**，要等别人反主、且轮到自己时才能反。
+ */
+export function robbingQueue(
+  burier: PlayerPosition,
+  current: Declaration | null,
+): PlayerPosition[] {
+  if (!current) return [];
+  const queue: PlayerPosition[] = [];
+  let pos = nextPlayer(burier);
+  for (let i = 0; i < ALL_POSITIONS.length; i++) {
+    if (pos !== burier && pos !== current.player) queue.push(pos);
+    pos = nextPlayer(pos);
+  }
+  return queue;
 }
 
 /** 声明的中文标签，如 "亮主 ♠"、"反主 ♥"、"无主" */
@@ -191,6 +272,8 @@ export function aiChooseDeclare(
   current: Declaration | null,
   player: PlayerPosition,
   rules: RuleOptions = DEFAULT_RULE_OPTIONS,
+  /** 自定义门槛（省略 = 抢庄 110 / 反主 150） */
+  thresholdOverride?: number,
 ): Declaration | null {
   const options = getPossibleDeclarations(hand, levelRank, player)
     .filter(d => canOverride(d, current, rules));
@@ -224,8 +307,24 @@ export function aiChooseDeclare(
     }
   }
 
-  const threshold = current === null ? 110 : 150;
+  const threshold = thresholdOverride ?? (current === null ? 110 : 150);
   return bestScore >= threshold ? best : null;
+}
+
+/**
+ * 炒地皮 · AI 决定是否反主（炒底）。
+ *
+ * 反主 = 拿走 8 张底牌、改成自己的主花色并重新埋底，收益比普通反主更大，
+ * 因此门槛比常规叫主低一些。
+ */
+export function aiChooseRob(
+  hand: Card[],
+  levelRank: Rank,
+  current: Declaration | null,
+  player: PlayerPosition,
+  rules: RuleOptions = DEFAULT_RULE_OPTIONS,
+): Declaration | null {
+  return aiChooseDeclare(hand, levelRank, current, player, rules, 110);
 }
 
 /**
