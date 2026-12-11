@@ -122,6 +122,20 @@ export interface BottomSettlement {
   points: number;
   /** 末墩赢家 */
   winner: PlayerPosition | null;
+  /** 炒地皮可选规则：庄家方反抠底（从闲家得分中扣除） */
+  counter?: CounterBottomSettlement | null;
+}
+
+/** 庄家方反抠底结算（炒地皮自定规则） */
+export interface CounterBottomSettlement {
+  /** 末墩的拖拉机长度 n（按领出者） */
+  tractorLength: number;
+  /** 倍数 2^(n+1) */
+  multiplier: number;
+  /** 底牌本身分数 */
+  bottomCardPoints: number;
+  /** 从闲家得分中扣除的分数（正数） */
+  points: number;
 }
 
 /**

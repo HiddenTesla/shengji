@@ -14,6 +14,7 @@ import {
   decodeCardId,
 } from '../core/playlog.ts';
 import { type Door, doorLabel, doorOf } from '../core/hand.ts';
+import { copyText } from '../app/platform.ts';
 import {
   HandType,
   isPointCard,
@@ -26,10 +27,12 @@ import {
   teamOf,
 } from '../core/types.ts';
 import CardComponent from './CardComponent.tsx';
+import PrivilegeMark from './PrivilegeMark.tsx';
 
 interface PlayLogDialogProps {
   open: boolean;
   mode: 'plays' | 'full';
+  showPrivilegeMark: boolean;
   record: RoundRecord | null;
   /** 本局庄家（用于判断每墩得分属于庄家方还是闲家） */
   banker: PlayerPosition | null;
@@ -137,6 +140,7 @@ function matchesRank(rank: Rank, comparison: RankComparison, target: Rank): bool
 export default function PlayLogDialog({
   open,
   mode,
+  showPrivilegeMark,
   record,
   banker,
   serialize,
@@ -218,32 +222,10 @@ export default function PlayLogDialog({
     [showingJson, open, format, serialize, record],
   );
 
-  /** 复制当前文本到剪贴板（非安全上下文时回退 execCommand） */
+  /** 复制当前文本到剪贴板（原生 / Web 差异交给 platform.copyText） */
   async function copyLog() {
-    const text = fullText;
-    if (!text) return;
-    let done = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      done = true;
-    }
-    catch {
-      // 权限被拒 / 非安全上下文：走下面的回退
-    }
-    if (!done) {
-      const area = document.createElement('textarea');
-      area.value = text;
-      area.style.position = 'fixed';
-      area.style.opacity = '0';
-      document.body.appendChild(area);
-      area.select();
-      try {
-        document.execCommand('copy');
-      }
-      finally {
-        area.remove();
-      }
-    }
+    if (!fullText) return;
+    await copyText(fullText);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
   }
@@ -354,6 +336,7 @@ export default function PlayLogDialog({
         <div className="log-panel__header">
           <div className="log-panel__title">
             {mode === 'full' ? '📄 本局完整日志' : '📜 本局出牌记录'}
+            {mode === 'plays' && showPrivilegeMark && <PrivilegeMark level={1} />}
           </div>
           {record && (
             <span className="log-panel__count">

@@ -37,6 +37,8 @@ interface RoundSettlementProps {
   laps: LapBoard;
   /** 等级结算（升几级 / 换庄 / 周目） */
   levelSettlement: LevelSettlement | null;
+  /** 等级判定实际使用的闲家分数（与实际得分不同时显示说明） */
+  levelPoints?: number | null;
   /** 点击「完整日志」：由 App 打开本局日志（可导出 JSON / JSONC） */
   onViewPlayLog: () => void;
   /** 点击「初始手牌」（四家发牌时的手牌，可切换埋底前 / 埋底后）；未提供则不显示按钮 */
@@ -55,12 +57,14 @@ export default function RoundSettlement({
   levels,
   laps,
   levelSettlement,
+  levelPoints,
   onViewPlayLog,
   onViewInitialHands,
   onNextRound,
 }: RoundSettlementProps) {
   const total = defendingPoints + bankerPoints;
   const taken = bottom?.taken ?? false;
+  const counter = bottom?.counter ?? null;
   // 升级后的级牌（用于展示「下一局」会打几）
   const nextBoard: LevelBoard = levelSettlement
     ? { ...levels, [levelSettlement.upgradingTeam]: levelSettlement.toLevel }
@@ -110,6 +114,9 @@ export default function RoundSettlement({
           {taken && (
             <span className="settlement__note">（含抠底）</span>
           )}
+          {counter && (
+            <span className="settlement__note">（含反抠底 -{counter.points}）</span>
+          )}
         </span>
         <span className="settlement__divider settlement__divider--vertical" />
         <span className="settlement__score-group">
@@ -138,9 +145,24 @@ export default function RoundSettlement({
             末墩（按领出）{tractorLabel} · 倍数 ×{bottom?.multiplier ?? 2}
           </span>
         )}
+        {counter && !taken && (
+          <span className="settlement__bottom-meta">
+            庄家反抠：末墩（按领出）
+            {counter.tractorLength === 0
+              ? "无对子"
+              : counter.tractorLength === 1
+                ? "1 个对子"
+                : `${counter.tractorLength} 连对（拖拉机）`}
+            {" "}· 倍数 ×{counter.multiplier}
+          </span>
+        )}
         {taken ? (
           <span className="settlement__pill settlement__pill--taken">
             ✅ 闲家抠底成功 +{bottom?.points ?? 0} 分
+          </span>
+        ) : counter ? (
+          <span className="settlement__pill settlement__pill--counter">
+            🛡️ 庄家方反抠底 -{counter.points} 分
           </span>
         ) : (
           <span className="settlement__pill settlement__pill--missed">
@@ -168,7 +190,10 @@ export default function RoundSettlement({
           <span className="settlement__divider" />
           <div className="settlement__level">
             <div className="settlement__level-title">
-              📈 升级判定 · 闲家方 {defendingPoints} 分 →
+              📈 升级判定 · 闲家方 {defendingPoints} 分
+              {levelPoints !== null && levelPoints !== undefined
+                && levelPoints !== defendingPoints && `（等级按 ${levelPoints} 分计算）`}
+              →
               {levelSettlement.side === 'banker' ? ' 庄家连庄' : ' 闲家上台（换庄）'}
             </div>
             <div className={levelLineClass}>

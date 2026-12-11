@@ -21,6 +21,10 @@ export const FIRST_BID_MIN_REMAINING_SECONDS = 5;
 
 /** 底牌张数（= 庄家埋底张数） */
 export const BOTTOM_COUNT = 8;
+/** 炒地皮：等级判定用的闲家得分上限（显示仍用实际分数） */
+export const CHAODIPI_SCORE_CAP = 200;
+/** 炒地皮：发牌结束后的停顿（给玩家反应时间，再拿底牌 / 翻底） */
+export const CHAODIPI_DEAL_END_PAUSE_MS = 2500;
 /** 报主泡泡的停留时长（毫秒，与 _base.scss 的 declareBubble 动画时长一致） */
 export const DECLARE_TOAST_MS = 1800;
 

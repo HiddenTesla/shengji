@@ -5,6 +5,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SPEED_LEVELS } from '../utils/speed.ts';
+import {
+  DECLARE_STRATEGIES,
+  type DeclareStrategyId,
+} from '../core/declare/index.ts';
+import PrivilegeMark from './PrivilegeMark.tsx';
 
 interface MenuBarProps {
   /** 点击「新的一局」：只负责发起请求，由 App 弹确认框 */
@@ -21,6 +26,16 @@ interface MenuBarProps {
   onImportState: () => void;
   /** 点击「记牌器」：查看已出牌 / 剩余牌 */
   onViewTracker: () => void;
+  /** 点击「初始手牌」：查看本局发牌时的四家手牌 */
+  onViewInitialHands: () => void;
+  /** 本局是否有可查看的初始手牌记录 */
+  hasInitialHands: boolean;
+  /** 点击「查看底牌」：查看原始底牌 / 已埋入的底牌 */
+  onViewBottomCards: () => void;
+  /** 本局是否有可查看的底牌记录 */
+  hasBottomCards: boolean;
+  /** 对局结束后菜单中的功能不标为特权 */
+  showPrivilegeMarks: boolean;
   /** 点击「查看种子」：显示本局的洗牌种子 */
   onViewSeed: () => void;
   /** 当前游戏速度档位（1..5） */
@@ -31,6 +46,10 @@ interface MenuBarProps {
   rightClickConfirm?: boolean;
   /** 选择是否开启「增强鼠标右键」（「选项 → 增强鼠标右键 → 开启 / 关闭」） */
   onChangeRightClick?: (enabled: boolean) => void;
+  /** 当前托管 AI 的报主策略 */
+  declareStrategy: DeclareStrategyId;
+  /** 选择报主策略（「AI → 报主策略」） */
+  onChangeDeclareStrategy: (id: DeclareStrategyId) => void;
   /** 是否已有本局（已发过牌）：false = 开始界面，依赖本局的菜单项置灰 */
   hasActiveRound?: boolean;
 }
@@ -67,7 +86,7 @@ function MenuItem({ onClick, checked, disabled, children }: {
   );
 }
 
-type MenuKey = 'game' | 'view' | 'options'
+type MenuKey = 'game' | 'view' | 'options' | 'ai'
 
 export default function MenuBar({
   onNewGame,
@@ -77,11 +96,18 @@ export default function MenuBar({
   onExportState,
   onImportState,
   onViewTracker,
+  onViewInitialHands,
+  hasInitialHands,
+  onViewBottomCards,
+  hasBottomCards,
+  showPrivilegeMarks,
   onViewSeed,
   gameSpeed,
   onChangeSpeed,
   rightClickConfirm = true,
   onChangeRightClick,
+  declareStrategy,
+  onChangeDeclareStrategy,
   hasActiveRound = true,
 }: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
@@ -172,13 +198,25 @@ export default function MenuBar({
               disabled={!hasActiveRound}
               onClick={() => closeThen(onViewPlayLog)}
             >
-              出牌记录…
+              出牌记录…{showPrivilegeMarks && <PrivilegeMark level={1} />}
             </MenuItem>
             <MenuItem
               disabled={!hasActiveRound}
               onClick={() => closeThen(onViewTracker)}
             >
-              记牌器…
+              记牌器…{showPrivilegeMarks && <PrivilegeMark level={1} />}
+            </MenuItem>
+            <MenuItem
+              disabled={!hasActiveRound || !hasInitialHands}
+              onClick={() => closeThen(onViewInitialHands)}
+            >
+              初始手牌…{showPrivilegeMarks && <PrivilegeMark level={2} />}
+            </MenuItem>
+            <MenuItem
+              disabled={!hasActiveRound || !hasBottomCards}
+              onClick={() => closeThen(onViewBottomCards)}
+            >
+              查看底牌…{showPrivilegeMarks && <PrivilegeMark level={2} />}
             </MenuItem>
             <MenuItem
               disabled={!hasActiveRound}
@@ -251,6 +289,48 @@ export default function MenuBar({
                     onClick={() => closeThen(() => onChangeSpeed(level))}
                   >
                     {level}
+                  </MenuItem>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* AI 专属菜单：只放托管 AI 的行为开关，避免和游戏 / 查看 / 选项混在一起 */}
+      <div className="menu-bar__group">
+        <button
+          className={buttonClassName('ai')}
+          onClick={() => toggle('ai')}
+          aria-haspopup="menu"
+          aria-expanded={openMenu === 'ai'}
+          title="托管 AI 的策略设置"
+        >
+          AI
+        </button>
+
+        {openMenu === 'ai' && (
+          <div role="menu" className="menu-bar__dropdown">
+            {/* 光标移到「报主策略」上，右侧展开策略子菜单 */}
+            <div className="menu-bar__submenu-group">
+              <button
+                role="menuitem"
+                aria-haspopup="menu"
+                className="menu-bar__item menu-bar__item--parent"
+              >
+                报主策略
+                <span className="menu-bar__arrow">▸</span>
+              </button>
+              <div role="menu" className="menu-bar__submenu">
+                {DECLARE_STRATEGIES.map(strategy => (
+                  <MenuItem
+                    key={strategy.id}
+                    checked={declareStrategy === strategy.id}
+                    onClick={() => closeThen(() => onChangeDeclareStrategy(strategy.id))}
+                  >
+                    <span title={strategy.description}>
+                      {strategy.name}
+                    </span>
                   </MenuItem>
                 ))}
               </div>

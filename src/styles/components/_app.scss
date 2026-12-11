@@ -450,6 +450,64 @@
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
+.privilege-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  margin-left: 0.45em;
+  padding: 0.2em 0.45em;
+  border: 1px solid;
+  border-radius: 4px;
+  font-size: 0.72em;
+  line-height: 1.1;
+  vertical-align: middle;
+  white-space: nowrap;
+
+  &__crown {
+    width: 1.25em;
+    height: 1.25em;
+    flex-shrink: 0;
+    fill: currentColor;
+  }
+
+  &__level {
+    min-width: 1em;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 1.1em;
+    font-weight: 700;
+    letter-spacing: -0.08em;
+    text-align: center;
+  }
+
+  &--i {
+    border-color: #df8377;
+    background: linear-gradient(145deg, #642b32, #32151d);
+    color: #ffe3d7;
+    box-shadow:
+      0 0 0 1px rgba(31, 8, 12, 0.8),
+      inset 0 1px 2px rgba(255, 220, 210, 0.2);
+
+    .privilege-mark__crown {
+      color: #ffdf78;
+    }
+  }
+
+  &--ii {
+    border-color: #fff0a8;
+    background: linear-gradient(145deg, #ffe58a, #bd8218 68%, #70460b);
+    color: #422700;
+    box-shadow:
+      0 0 0 1px rgba(66, 39, 0, 0.8),
+      inset 0 1px 2px rgba(255, 255, 255, 0.7),
+      0 0 9px rgba(255, 215, 0, 0.5);
+
+    .privilege-mark__crown {
+      color: #542b08;
+    }
+  }
+}
+
 .game-subtitle {
   font-size: 17px;
   color: rgba(255, 255, 255, 0.55);
@@ -823,6 +881,11 @@
   &--indent {
     margin-left: 23px;
   }
+
+  &--disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 }
 
 .option-select {
@@ -864,4 +927,8 @@
   margin: 0;
   accent-color: $color-gold;
   cursor: pointer;
+
+  &:disabled {
+    cursor: not-allowed;
+  }
 }
