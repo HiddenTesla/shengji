@@ -80,7 +80,7 @@ export default function InitialHandsDialog({
   return (
     <ConfirmDialog
       open={open}
-      title="四家初始手牌"
+      title="四家初始手牌 II"
       description={hands
         ? undefined
         : '导入的局面没有发牌记录，无法显示四家初始手牌。'}

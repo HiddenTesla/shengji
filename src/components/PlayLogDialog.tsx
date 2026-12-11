@@ -326,13 +326,14 @@ export default function PlayLogDialog({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={mode === 'full' ? '本局完整日志' : '本局出牌记录'}
+        aria-label={mode === 'full' ? '本局完整日志 I' : '本局出牌记录 I'}
         onClick={event => event.stopPropagation()}
         className="log-panel"
       >
         <div className="log-panel__header">
           <div className="log-panel__title">
             {mode === 'full' ? '📄 本局完整日志' : '📜 本局出牌记录'}
+            <span className="privilege-mark privilege-mark--i" title="上帝模式特权 · I 级" aria-label="上帝模式特权 I 级">I</span>
           </div>
           {record && (
             <span className="log-panel__count">

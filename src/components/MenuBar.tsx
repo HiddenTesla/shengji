@@ -194,25 +194,25 @@ export default function MenuBar({
               disabled={!hasActiveRound}
               onClick={() => closeThen(onViewPlayLog)}
             >
-              出牌记录…
+              出牌记录…<span className="privilege-mark privilege-mark--i" title="上帝模式特权 · I 级" aria-label="上帝模式特权 I 级">I</span>
             </MenuItem>
             <MenuItem
               disabled={!hasActiveRound}
               onClick={() => closeThen(onViewTracker)}
             >
-              记牌器…
+              记牌器…<span className="privilege-mark privilege-mark--i" title="上帝模式特权 · I 级" aria-label="上帝模式特权 I 级">I</span>
             </MenuItem>
             <MenuItem
               disabled={!hasActiveRound || !hasInitialHands}
               onClick={() => closeThen(onViewInitialHands)}
             >
-              初始手牌…
+              初始手牌…<span className="privilege-mark privilege-mark--ii" title="上帝模式特权 · II 级" aria-label="上帝模式特权 II 级">II</span>
             </MenuItem>
             <MenuItem
               disabled={!hasActiveRound || !hasBottomCards}
               onClick={() => closeThen(onViewBottomCards)}
             >
-              查看底牌…
+              查看底牌…<span className="privilege-mark privilege-mark--ii" title="上帝模式特权 · II 级" aria-label="上帝模式特权 II 级">II</span>
             </MenuItem>
             <MenuItem
               disabled={!hasActiveRound}

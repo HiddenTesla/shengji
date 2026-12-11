@@ -235,14 +235,14 @@ export default function RoundSettlement({
             onClick={onViewInitialHands}
             title="查看四家发牌时的手牌（可切换埋底前 / 埋底后）"
           >
-            🃏 初始手牌
+            🃏 初始手牌<span className="privilege-mark privilege-mark--ii" title="上帝模式特权 · II 级" aria-label="上帝模式特权 II 级">II</span>
           </button>
         )}
         <button
           className="settlement__button settlement__button--ghost"
           onClick={onViewPlayLog}
         >
-          📄 完整日志
+          📄 完整日志<span className="privilege-mark privilege-mark--i" title="上帝模式特权 · I 级" aria-label="上帝模式特权 I 级">I</span>
         </button>
         <button
           className="settlement__button"
