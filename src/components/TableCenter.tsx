@@ -60,6 +60,10 @@ interface TableCenterProps {
   buriedCards: Card[];
   /** 原始底牌（bottomRef.current）：翻底逐张展示用 */
   bottom: Card[];
+  originalBottom: Card[] | null;
+  bottomRevealOpen: boolean;
+  onOpenBottomReveal: () => void;
+  onCloseBottomReveal: () => void;
   flipCount: number;
   flipLog: Card[];
   showFlipLog: boolean;
@@ -103,6 +107,10 @@ export default function TableCenter({
   levelPoints,
   buriedCards,
   bottom,
+  originalBottom,
+  bottomRevealOpen,
+  onOpenBottomReveal,
+  onCloseBottomReveal,
   flipCount,
   flipLog,
   showFlipLog,
@@ -305,7 +313,15 @@ export default function TableCenter({
 
       {/* 撤销 / 继续托管 / 查看底牌（查看底牌的按钮固定在这一行） */}
       <div className="action-row">
-        <BottomReveal cards={buriedCards} />
+        <BottomReveal
+          originalCards={originalBottom}
+          buriedCards={buriedCards}
+          trumpSuit={trumpSuit}
+          levelRank={levelRank}
+          open={bottomRevealOpen}
+          onOpen={onOpenBottomReveal}
+          onClose={onCloseBottomReveal}
+        />
         <button
           className="undo-button"
           onClick={onUndo}

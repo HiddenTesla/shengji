@@ -41,6 +41,9 @@
   flex-direction: column;
   gap: 14px;
   padding: 18px 22px;
+  max-width: calc(100vw - 24px);
+  max-height: 90vh;
+  overflow-y: auto;
   border-radius: 14px;
   background: $panel-gradient;
   border: 1px solid $panel-border-gold;
@@ -67,6 +70,18 @@
   background: rgba(255, 215, 0, 0.12);
 }
 
+.bottom-reveal__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bottom-reveal__section-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .bottom-reveal__spacer {
   flex: 1;
 }
@@ -84,5 +99,13 @@
 
 .bottom-reveal__cards {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.bottom-reveal__card--trump {
+  outline: 2px solid rgba(255, 215, 0, 0.9);
+  outline-offset: 2px;
+  border-radius: 7px;
+  box-shadow: 0 0 10px rgba(255, 215, 0, 0.45);
 }

@@ -289,6 +289,8 @@ function App() {
   const [playLogMode, setPlayLogMode] = useState<"plays" | "full">("plays");
   /** 结算里的「四家初始手牌」弹窗 */
   const [initialHandsOpen, setInitialHandsOpen] = useState(false);
+  /** 「查看底牌」弹窗（菜单 / 桌面按钮共用） */
+  const [bottomRevealOpen, setBottomRevealOpen] = useState(false);
   const [stateExportOpen, setStateExportOpen] = useState(false);
   const [stateImportOpen, setStateImportOpen] = useState(false);
   const [confirmStateImport, setConfirmStateImport] = useState(false);
@@ -1444,6 +1446,8 @@ function App() {
       onViewTracker={() => setShowTracker(true)}
       onViewInitialHands={() => setInitialHandsOpen(true)}
       hasInitialHands={fullHandsRef.current !== null}
+      onViewBottomCards={() => setBottomRevealOpen(true)}
+      hasBottomCards={originalBottomRef.current.length > 0 || buriedCards.length > 0}
       onViewSeed={() => {
         setSeedCopied(false);
         setShowSeed(true);
@@ -2091,6 +2095,12 @@ function App() {
           levelPoints={levelPoints}
           buriedCards={buriedCards}
           bottom={bottomRef.current}
+          originalBottom={fullHandsRef.current
+            ? originalBottomRef.current
+            : null}
+          bottomRevealOpen={bottomRevealOpen}
+          onOpenBottomReveal={() => setBottomRevealOpen(true)}
+          onCloseBottomReveal={() => setBottomRevealOpen(false)}
           flipCount={flipCount}
           flipLog={flipLog}
           showFlipLog={showFlipLog}

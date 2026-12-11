@@ -29,6 +29,10 @@ interface MenuBarProps {
   onViewInitialHands: () => void;
   /** 本局是否有可查看的初始手牌记录 */
   hasInitialHands: boolean;
+  /** 点击「查看底牌」：查看原始底牌 / 已埋入的底牌 */
+  onViewBottomCards: () => void;
+  /** 本局是否有可查看的底牌记录 */
+  hasBottomCards: boolean;
   /** 点击「查看种子」：显示本局的洗牌种子 */
   onViewSeed: () => void;
   /** 当前游戏速度档位（1..5） */
@@ -91,6 +95,8 @@ export default function MenuBar({
   onViewTracker,
   onViewInitialHands,
   hasInitialHands,
+  onViewBottomCards,
+  hasBottomCards,
   onViewSeed,
   gameSpeed,
   onChangeSpeed,
@@ -201,6 +207,12 @@ export default function MenuBar({
               onClick={() => closeThen(onViewInitialHands)}
             >
               初始手牌…
+            </MenuItem>
+            <MenuItem
+              disabled={!hasActiveRound || !hasBottomCards}
+              onClick={() => closeThen(onViewBottomCards)}
+            >
+              查看底牌…
             </MenuItem>
             <MenuItem
               disabled={!hasActiveRound}

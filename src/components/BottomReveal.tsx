@@ -1,54 +1,78 @@
 // ============================================================
-// 底牌查看 —— 以弹窗（modal）的形式查看埋入的 8 张底牌
+// 底牌查看 —— 以弹窗（modal）的形式查看原始底牌 / 埋入的底牌
 // 桌中央留给出牌区，底牌不再常驻显示
-// 埋底后即可查看（与谁做庄无关：庄家为东/北/西家时同样可查）
 // ============================================================
 
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import {
   type Card,
+  type Rank,
+  type Suit,
   pointValue,
 } from '../core/types.ts';
+import { isTrump } from '../core/trump.ts';
 import CardComponent from './CardComponent.tsx';
 
 interface BottomRevealProps {
-  /** 底牌（8 张）；空数组 = 尚未埋底 / 本局无底牌，按钮隐藏且不可点 */
-  cards: Card[];
+  /** 原始底牌；null = 导入的局面没有原始发牌记录 */
+  originalCards: Card[] | null;
+  /** 庄家实际埋入的底牌 */
+  buriedCards: Card[];
+  trumpSuit: Suit | null;
+  levelRank: Rank;
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
 }
 
-export default function BottomReveal({ cards }: BottomRevealProps) {
-  const [open, setOpen] = useState(false);
-  const canShow = cards.length > 0;
+export default function BottomReveal({
+  originalCards,
+  buriedCards,
+  trumpSuit,
+  levelRank,
+  open,
+  onOpen,
+  onClose,
+}: BottomRevealProps) {
+  const hasOriginal = (originalCards?.length ?? 0) > 0;
+  const hasBuried = buriedCards.length > 0;
+  const canShow = hasOriginal || hasBuried;
+  const cardSets = [
+    ...(hasOriginal
+      ? [{ label: '原始底牌', cards: originalCards ?? [] }]
+      : []),
+    ...(hasBuried
+      ? [{ label: '埋入的底牌', cards: buriedCards }]
+      : []),
+  ];
 
   // Esc 关闭弹窗
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [open, onClose]);
 
   // 变得不可查看时（新的一局 / 底牌清空）自动关掉弹窗
   useEffect(() => {
-    if (!canShow) setOpen(false);
-  }, [canShow]);
-
-  const points = cards.reduce((sum, c) => sum + pointValue(c.rank), 0);
+    if (!canShow && open) onClose();
+  }, [canShow, open, onClose]);
 
   return (
     <>
       {/* 触发按钮：不可查看时也保留位置（隐藏），避免操作行里的其它按钮跟着移动 */}
       <button
-        className={canShow
+        className={hasBuried
           ? 'bottom-reveal__trigger'
           : 'bottom-reveal__trigger bottom-reveal__trigger--hidden'}
-        onClick={() => setOpen(true)}
+        onClick={onOpen}
         title="查看埋入的底牌"
-        disabled={!canShow}
-        aria-hidden={!canShow}
-        tabIndex={canShow ? 0 : -1}
+        disabled={!hasBuried}
+        aria-hidden={!hasBuried}
+        tabIndex={hasBuried ? 0 : -1}
       >
         🂠 查看底牌
       </button>
@@ -57,7 +81,7 @@ export default function BottomReveal({ cards }: BottomRevealProps) {
       {canShow && open && (
         <div
           className="bottom-reveal-overlay"
-          onClick={() => setOpen(false)}
+          onClick={onClose}
         >
           <div
             className="bottom-reveal"
@@ -66,26 +90,50 @@ export default function BottomReveal({ cards }: BottomRevealProps) {
             {/* 标题栏 */}
             <div className="bottom-reveal__header">
               <span className="bottom-reveal__title">
-                🂠 底牌 · {cards.length} 张
-              </span>
-              <span className="bottom-reveal__points">
-                底分 {points}
+                🂠 底牌
               </span>
               <span className="bottom-reveal__spacer" />
               <button
                 className="bottom-reveal__close"
-                onClick={() => setOpen(false)}
+                onClick={onClose}
               >
                 关闭
               </button>
             </div>
 
-            {/* 底牌牌面 */}
-            <div className="bottom-reveal__cards">
-              {cards.map(c => (
-                <CardComponent key={c.id} card={c} />
-              ))}
-            </div>
+            {cardSets.map(({ label, cards }) => {
+              const points = cards.reduce(
+                (sum, card) => sum + pointValue(card.rank),
+                0,
+              );
+              return (
+                <section key={label} className="bottom-reveal__section">
+                  <div className="bottom-reveal__section-header">
+                    <span className="bottom-reveal__title">
+                      {label} · {cards.length} 张
+                    </span>
+                    <span className="bottom-reveal__points">
+                      底分 {points}
+                    </span>
+                  </div>
+                  <div className="bottom-reveal__cards">
+                    {cards.map(card => {
+                      const trump = isTrump(card, trumpSuit, levelRank);
+                      return (
+                        <div
+                          key={card.id}
+                          className={trump
+                            ? 'bottom-reveal__card bottom-reveal__card--trump'
+                            : 'bottom-reveal__card'}
+                        >
+                          <CardComponent card={card} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         </div>
       )}
