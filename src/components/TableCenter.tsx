@@ -319,6 +319,7 @@ export default function TableCenter({
           trumpSuit={trumpSuit}
           levelRank={levelRank}
           open={bottomRevealOpen}
+          showPrivilegeMark={!isRoundEnd}
           onOpen={onOpenBottomReveal}
           onClose={onCloseBottomReveal}
         />

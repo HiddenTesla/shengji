@@ -207,7 +207,7 @@ export default function CardTrackerDialog({
   return (
     <ConfirmDialog
       open={open}
-      title="记牌器 I"
+      title="记牌器"
       description={`视角：${seatName} · 已出 ${totalPlayed} 张 · 剩余 ${remaining} 张`}
       confirmLabel="关闭"
       hideCancel={true}

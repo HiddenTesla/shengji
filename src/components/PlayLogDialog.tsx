@@ -27,10 +27,12 @@ import {
   teamOf,
 } from '../core/types.ts';
 import CardComponent from './CardComponent.tsx';
+import PrivilegeMark from './PrivilegeMark.tsx';
 
 interface PlayLogDialogProps {
   open: boolean;
   mode: 'plays' | 'full';
+  showPrivilegeMark: boolean;
   record: RoundRecord | null;
   /** 本局庄家（用于判断每墩得分属于庄家方还是闲家） */
   banker: PlayerPosition | null;
@@ -138,6 +140,7 @@ function matchesRank(rank: Rank, comparison: RankComparison, target: Rank): bool
 export default function PlayLogDialog({
   open,
   mode,
+  showPrivilegeMark,
   record,
   banker,
   serialize,
@@ -326,14 +329,14 @@ export default function PlayLogDialog({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={mode === 'full' ? '本局完整日志 I' : '本局出牌记录 I'}
+        aria-label={mode === 'full' ? '本局完整日志' : '本局出牌记录'}
         onClick={event => event.stopPropagation()}
         className="log-panel"
       >
         <div className="log-panel__header">
           <div className="log-panel__title">
             {mode === 'full' ? '📄 本局完整日志' : '📜 本局出牌记录'}
-            <span className="privilege-mark privilege-mark--i" title="上帝模式特权 · I 级" aria-label="上帝模式特权 I 级">I</span>
+            {mode === 'plays' && showPrivilegeMark && <PrivilegeMark level={1} />}
           </div>
           {record && (
             <span className="log-panel__count">

@@ -12,6 +12,7 @@ import {
 } from '../core/types.ts';
 import { isTrump } from '../core/trump.ts';
 import CardComponent from './CardComponent.tsx';
+import PrivilegeMark from './PrivilegeMark.tsx';
 
 interface BottomRevealProps {
   /** 原始底牌；null = 导入的局面没有原始发牌记录 */
@@ -21,6 +22,7 @@ interface BottomRevealProps {
   trumpSuit: Suit | null;
   levelRank: Rank;
   open: boolean;
+  showPrivilegeMark: boolean;
   onOpen: () => void;
   onClose: () => void;
 }
@@ -31,6 +33,7 @@ export default function BottomReveal({
   trumpSuit,
   levelRank,
   open,
+  showPrivilegeMark,
   onOpen,
   onClose,
 }: BottomRevealProps) {
@@ -69,12 +72,14 @@ export default function BottomReveal({
           ? 'bottom-reveal__trigger'
           : 'bottom-reveal__trigger bottom-reveal__trigger--hidden'}
         onClick={onOpen}
-        title="查看底牌（上帝模式特权 · II 级）"
+        title={showPrivilegeMark
+          ? '查看底牌（上帝模式特权 · II 级）'
+          : '查看底牌'}
         disabled={!hasBuried}
         aria-hidden={!hasBuried}
         tabIndex={hasBuried ? 0 : -1}
       >
-        🂠 查看底牌<span className="privilege-mark privilege-mark--ii" title="上帝模式特权 · II 级" aria-label="上帝模式特权 II 级">II</span>
+        🂠 查看底牌{showPrivilegeMark && <PrivilegeMark level={2} />}
       </button>
 
       {/* 弹窗 */}
@@ -91,7 +96,7 @@ export default function BottomReveal({
             <div className="bottom-reveal__header">
               <span className="bottom-reveal__title">
                 🂠 底牌
-                <span className="privilege-mark privilege-mark--ii" title="上帝模式特权 · II 级" aria-label="上帝模式特权 II 级">II</span>
+                {showPrivilegeMark && <PrivilegeMark level={2} />}
               </span>
               <span className="bottom-reveal__spacer" />
               <button

@@ -9,6 +9,7 @@ import {
   DECLARE_STRATEGIES,
   type DeclareStrategyId,
 } from '../core/declare/index.ts';
+import PrivilegeMark from './PrivilegeMark.tsx';
 
 interface MenuBarProps {
   /** 点击「新的一局」：只负责发起请求，由 App 弹确认框 */
@@ -33,6 +34,8 @@ interface MenuBarProps {
   onViewBottomCards: () => void;
   /** 本局是否有可查看的底牌记录 */
   hasBottomCards: boolean;
+  /** 对局结束后菜单中的功能不标为特权 */
+  showPrivilegeMarks: boolean;
   /** 点击「查看种子」：显示本局的洗牌种子 */
   onViewSeed: () => void;
   /** 当前游戏速度档位（1..5） */
@@ -97,6 +100,7 @@ export default function MenuBar({
   hasInitialHands,
   onViewBottomCards,
   hasBottomCards,
+  showPrivilegeMarks,
   onViewSeed,
   gameSpeed,
   onChangeSpeed,
@@ -194,25 +198,25 @@ export default function MenuBar({
               disabled={!hasActiveRound}
               onClick={() => closeThen(onViewPlayLog)}
             >
-              出牌记录…<span className="privilege-mark privilege-mark--i" title="上帝模式特权 · I 级" aria-label="上帝模式特权 I 级">I</span>
+              出牌记录…{showPrivilegeMarks && <PrivilegeMark level={1} />}
             </MenuItem>
             <MenuItem
               disabled={!hasActiveRound}
               onClick={() => closeThen(onViewTracker)}
             >
-              记牌器…<span className="privilege-mark privilege-mark--i" title="上帝模式特权 · I 级" aria-label="上帝模式特权 I 级">I</span>
+              记牌器…{showPrivilegeMarks && <PrivilegeMark level={1} />}
             </MenuItem>
             <MenuItem
               disabled={!hasActiveRound || !hasInitialHands}
               onClick={() => closeThen(onViewInitialHands)}
             >
-              初始手牌…<span className="privilege-mark privilege-mark--ii" title="上帝模式特权 · II 级" aria-label="上帝模式特权 II 级">II</span>
+              初始手牌…{showPrivilegeMarks && <PrivilegeMark level={2} />}
             </MenuItem>
             <MenuItem
               disabled={!hasActiveRound || !hasBottomCards}
               onClick={() => closeThen(onViewBottomCards)}
             >
-              查看底牌…<span className="privilege-mark privilege-mark--ii" title="上帝模式特权 · II 级" aria-label="上帝模式特权 II 级">II</span>
+              查看底牌…{showPrivilegeMarks && <PrivilegeMark level={2} />}
             </MenuItem>
             <MenuItem
               disabled={!hasActiveRound}

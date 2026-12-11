@@ -1448,6 +1448,7 @@ function App() {
       hasInitialHands={fullHandsRef.current !== null}
       onViewBottomCards={() => setBottomRevealOpen(true)}
       hasBottomCards={originalBottomRef.current.length > 0 || buriedCards.length > 0}
+      showPrivilegeMarks={phase !== GamePhase.RoundEnd}
       onViewSeed={() => {
         setSeedCopied(false);
         setShowSeed(true);
@@ -2202,6 +2203,7 @@ function App() {
       <PlayLogDialog
         open={playLogOpen}
         mode={playLogMode}
+        showPrivilegeMark={phase !== GamePhase.RoundEnd}
         record={logRef.current}
         banker={banker}
         serialize={serializeLog}
