@@ -1442,6 +1442,8 @@ function App() {
       onExportState={() => setStateExportOpen(true)}
       onImportState={() => setStateImportOpen(true)}
       onViewTracker={() => setShowTracker(true)}
+      onViewInitialHands={() => setInitialHandsOpen(true)}
+      hasInitialHands={fullHandsRef.current !== null}
       onViewSeed={() => {
         setSeedCopied(false);
         setShowSeed(true);
@@ -2214,7 +2216,7 @@ function App() {
         onClose={() => setStateImportOpen(false)}
       />
 
-      {/* 四家初始手牌（结算里点「🃏 初始手牌」打开）：可切换埋底前 / 埋底后 */}
+      {/* 四家初始手牌（查看菜单或结算里打开）：可切换埋底前 / 埋底后 */}
       <InitialHandsDialog
         open={initialHandsOpen}
         hands={fullHandsRef.current}

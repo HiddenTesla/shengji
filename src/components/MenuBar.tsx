@@ -25,6 +25,10 @@ interface MenuBarProps {
   onImportState: () => void;
   /** 点击「记牌器」：查看已出牌 / 剩余牌 */
   onViewTracker: () => void;
+  /** 点击「初始手牌」：查看本局发牌时的四家手牌 */
+  onViewInitialHands: () => void;
+  /** 本局是否有可查看的初始手牌记录 */
+  hasInitialHands: boolean;
   /** 点击「查看种子」：显示本局的洗牌种子 */
   onViewSeed: () => void;
   /** 当前游戏速度档位（1..5） */
@@ -85,6 +89,8 @@ export default function MenuBar({
   onExportState,
   onImportState,
   onViewTracker,
+  onViewInitialHands,
+  hasInitialHands,
   onViewSeed,
   gameSpeed,
   onChangeSpeed,
@@ -189,6 +195,12 @@ export default function MenuBar({
               onClick={() => closeThen(onViewTracker)}
             >
               记牌器…
+            </MenuItem>
+            <MenuItem
+              disabled={!hasActiveRound || !hasInitialHands}
+              onClick={() => closeThen(onViewInitialHands)}
+            >
+              初始手牌…
             </MenuItem>
             <MenuItem
               disabled={!hasActiveRound}
