@@ -51,11 +51,11 @@ const OVERLAP_V = 22; // 垂直（东/西）
 
 /** 手机紧凑布局的几何 */
 const DENSE_OVERLAP_H = 14;
-const DENSE_OVERLAP_V = 10;
+const DENSE_OVERLAP_V = 8;
 const DENSE_CARD_SCALE = 0.6;
 const DENSE_SIDE_STEP_Y = 20;
 const DENSE_ROWS_PER_COL = 4;
-const DENSE_BACK_MAX_SHOW = 8;
+const DENSE_BACK_MAX_SHOW = 6;
 
 /** 横排牌背最多展示的张数（多出来的显示 +N） */
 const BACK_MAX_SHOW = 12;

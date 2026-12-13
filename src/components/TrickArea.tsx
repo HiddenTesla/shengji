@@ -4,7 +4,7 @@
 // 样式：src/styles/components/_trick-area.scss（BEM）
 // ============================================================
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type Card,
   PlayerPosition,
@@ -59,6 +59,13 @@ const DENSE_METRICS: TrickMetrics = {
   compareSlotMax: 150,
 };
 
+/** 手机出牌区：三行牌的固定开销（方位标签 + padding + 边框余量） */
+const DENSE_LABEL_H = 10;
+const DENSE_PADDING_H = 12;
+const DENSE_MIN_SCALE = 0.28;
+const DENSE_CENTER_MIN = 30;
+const DENSE_CENTER_MAX = 44;
+
 /** 每手牌至少要露出的宽度（能看清左上角的点数 + 花色）占牌宽的比例 */
 const STRIP_RATIO = 0.45;
 /** 张数过多时牌面缩放的保底值（再小就没意义了，超出部分继续重叠） */
@@ -87,7 +94,40 @@ export default function TrickArea({
   animatingCardIds,
   dense = false,
 }: TrickAreaProps) {
-  const metrics = dense ? DENSE_METRICS : NORMAL_METRICS;
+  const rootRef = useRef<HTMLDivElement>(null);
+  /** 手机布局下量牌桌高度：按每行可用高度自动缩牌，避免纵向滚动 */
+  const [tableHeight, setTableHeight] = useState<number | null>(null);
+  useEffect(() => {
+    if (!dense) {
+      setTableHeight(null);
+      return;
+    }
+    const table = rootRef.current?.closest('.table');
+    if (!table) return;
+    const update = () => setTableHeight(table.getBoundingClientRect().height);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, [dense]);
+  const perRow = tableHeight !== null
+    ? Math.max(24, (tableHeight - DENSE_PADDING_H) / 3)
+    : null;
+  const cardScale = perRow !== null
+    ? Math.min(
+      DENSE_METRICS.cardScale,
+      Math.max(DENSE_MIN_SCALE, (perRow - DENSE_LABEL_H) / 96),
+    )
+    : DENSE_METRICS.cardScale;
+  const centerHeight = perRow !== null
+    ? Math.max(DENSE_CENTER_MIN, Math.min(DENSE_CENTER_MAX, Math.floor(perRow)))
+    : DENSE_CENTER_MAX;
+  const metrics = useMemo(
+    () => (dense
+      ? { ...DENSE_METRICS, cardScale: Math.floor(cardScale * 1000) / 1000 }
+      : NORMAL_METRICS),
+    [dense, cardScale],
+  );
   const { trick } = state;
   const trickNo = state.tricks.length + 1;
   const leadLabel = trick.leadDoor ? doorLabel(trick.leadDoor) : null;
@@ -117,7 +157,11 @@ export default function TrickArea({
   );
 
   return (
-    <div className="trick-area">
+    <div
+      ref={rootRef}
+      className="trick-area"
+      style={dense ? cssVars({ '--center-h': `${centerHeight}px` }) : undefined}
+    >
       {SLOTS.map(slot => {
         const play = trick.plays.find(p => p.player === slot.player);
         const isLeadSlot = play && play.player === trick.leadPlayer;

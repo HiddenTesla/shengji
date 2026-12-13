@@ -6,20 +6,28 @@
 
 @use '../tokens' as *;
 
-/* ---- 根布局：menu / status / north / table / bottom ---- */
+/* ---- 根布局：status（含 ☰）/ north / table / bottom ---- */
 .app--mobile {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   grid-template-areas:
-    "menu"
     "status"
     "north"
     "table"
     "bottom";
 
+  /* ☰ 叠在状态条最左侧，与游戏信息同一行（省掉原来 36px 的菜单栏） */
   > .menu-bar {
-    grid-area: menu;
+    z-index: 2;
+    grid-area: status;
+    align-self: start;
+    justify-self: start;
+    width: 44px;
+    height: 30px;
+    padding: 0;
+    background: transparent;
+    border-bottom: none;
   }
 
   > .mobile-status {
@@ -38,9 +46,9 @@
     grid-area: bottom;
   }
 
-  /* 开始界面占满菜单栏以下的全部区域 */
+  /* 开始界面占满 ☰ 以下的全部区域 */
   > .start-screen {
-    grid-area: 2 / 1 / 6 / 2;
+    grid-area: 1 / 1 / 5 / 2;
   }
 }
 
@@ -49,8 +57,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 28px;
-  padding: 2px 10px;
+  min-height: 30px;
+  /* 左侧 48px 留给 ☰（菜单栏与状态条同一行） */
+  padding: 2px 10px 2px 48px;
   overflow-x: auto;
   white-space: nowrap;
   font-size: 12px;
@@ -256,7 +265,7 @@
 
 .app--mobile .trick-area__center {
   width: 72px;
-  height: 44px;
+  height: var(--center-h, 44px);
   gap: 0;
   font-size: 10px;
   line-height: 1.2;
@@ -462,7 +471,11 @@
    4.5 ☰ 抽屉菜单
    ============================================================ */
 .menu-bar--mobile {
-  gap: 8px;
+  gap: 0;
+}
+
+.menu-bar--mobile .menu-bar__title {
+  display: none;
 }
 
 .mobile-menu__toggle {
@@ -470,14 +483,15 @@
   align-items: center;
   justify-content: center;
   width: 44px;
-  height: 100%;
-  font-size: 20px;
+  height: 30px;
+  font-size: 18px;
   line-height: 1;
   color: #fff;
   cursor: pointer;
   border: none;
-  border-radius: 6px;
-  background: transparent;
+  border-radius: 4px;
+  /* 与状态条同色：状态条横向滚动时文字不会从 ☰ 下面透出来 */
+  background: rgba(0, 0, 0, 0.34);
 
   &:active {
     background: rgba(255, 255, 255, 0.16);
