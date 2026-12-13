@@ -57,6 +57,8 @@ interface BottomAreaProps {
   onToggleMode: () => void;
   /** 手机布局：手牌紧凑显示 */
   dense?: boolean;
+  /** 手机布局的可用宽度（px），用于自动收紧手牌步长 */
+  handFitWidth?: number;
 }
 
 export default function BottomArea({
@@ -91,6 +93,7 @@ export default function BottomArea({
   handMode,
   onToggleMode,
   dense = false,
+  handFitWidth,
 }: BottomAreaProps) {
   return (
     <div className="bottom-area">
@@ -168,6 +171,7 @@ export default function BottomArea({
               ? bottomOriginIds
               : undefined}
             dense={dense}
+            fitWidth={handFitWidth}
           />
         )}
       </div>

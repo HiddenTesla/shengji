@@ -24,13 +24,18 @@ interface PlayerHandProps {
   sourceCardIds?: Set<string>;
   /** 手机布局：牌面与步长都缩小（4.2 三段式布局） */
   dense?: boolean;
+  /** 手机布局的可用宽度（px）：给了就按它自动收紧步长，保证所有牌都能显示 */
+  fitWidth?: number;
 }
 
 /** 手牌重叠偏移量（与 `.player-hand__card` 的默认步长一致） */
 const OVERLAP = 34;
-/** 手机布局的手牌几何（25 张约 763px；33 张埋底时靠 hand-row 横向滑动） */
+/** 手机布局的手牌几何（上限；实际步长会按 fitWidth 收紧，见 PlayerHand） */
 const DENSE_OVERLAP = 30;
+const DENSE_MIN_OVERLAP = 14;
 const DENSE_SCALE = 0.6;
+/** 手机模式各门之间的间距（与 `.player-hand--dense` 的 gap 一致） */
+const DENSE_GROUP_GAP = 6;
 
 /** 花色颜色映射 — 与卡牌一致 */
 const SUIT_COLORS: Record<string, string> = {
@@ -49,6 +54,7 @@ export default function PlayerHand({
   onToggleCard,
   sourceCardIds,
   dense = false,
+  fitWidth,
 }: PlayerHandProps) {
   /** 对子 / 拖拉机标记（按牌的 id） */
   const marks = useMemo(
@@ -66,6 +72,20 @@ export default function PlayerHand({
 
   let globalIdx = 0;
 
+  // 按可用宽度自动收紧步长：sum((n-1)) 个步长 + 每门一张牌的宽度 + 门间距 <= fitWidth
+  const denseOverlap = (() => {
+    if (!dense || fitWidth === undefined || groups.length === 0) {
+      return DENSE_OVERLAP;
+    }
+    const totalCards = groups.reduce((sum, group) => sum + group.cards.length, 0);
+    const unitSpan = totalCards - groups.length;
+    if (unitSpan <= 0) return DENSE_OVERLAP;
+    const cardW = 71 * DENSE_SCALE;
+    const gaps = (groups.length - 1) * DENSE_GROUP_GAP;
+    const raw = Math.floor((fitWidth - groups.length * cardW - gaps) / unitSpan);
+    return Math.min(DENSE_OVERLAP, Math.max(DENSE_MIN_OVERLAP, raw));
+  })();
+
   return (
     <div className={dense ? "player-hand player-hand--dense" : "player-hand"}>
       {groups.map((group) => {
@@ -81,6 +101,7 @@ export default function PlayerHand({
             onToggleCard={onToggleCard}
             sourceCardIds={sourceCardIds}
             dense={dense}
+            denseOverlap={denseOverlap}
           />
         );
       })}
@@ -96,6 +117,7 @@ function GroupSection({
   onToggleCard,
   sourceCardIds,
   dense,
+  denseOverlap,
 }: {
   group: CardGroup;
   groupStartIdx: number;
@@ -104,9 +126,10 @@ function GroupSection({
   onToggleCard?: (index: number) => void;
   sourceCardIds?: Set<string>;
   dense: boolean;
+  denseOverlap: number;
 }) {
   const count = group.cards.length;
-  const overlap = dense ? DENSE_OVERLAP : OVERLAP;
+  const overlap = dense ? denseOverlap : OVERLAP;
   const cardScale = dense ? DENSE_SCALE : 0.95;
   const cardW = 71 * cardScale;
   const width = (count - 1) * overlap + cardW;

@@ -41,6 +41,8 @@ interface OpponentHandProps {
   sourceCardIds?: Set<string>;
   /** 手机布局：牌面与步长缩小、东西家每列张数减少 */
   dense?: boolean;
+  /** 手机布局的可用宽度（px），北家翻开时用于自动收紧手牌步长 */
+  handFitWidth?: number;
 }
 
 /** 牌背重叠偏移 */
@@ -89,6 +91,7 @@ export default function OpponentHand({
   onToggleCard,
   sourceCardIds,
   dense = false,
+  handFitWidth,
 }: OpponentHandProps) {
   const label = POSITION_NAME_ZH[position];
   const isSide = position === 'E' || position === 'W';
@@ -163,6 +166,7 @@ export default function OpponentHand({
               onToggleCard={onToggleCard}
               sourceCardIds={sourceCardIds}
               dense={dense}
+              fitWidth={handFitWidth}
             />
           ) : (
             <div

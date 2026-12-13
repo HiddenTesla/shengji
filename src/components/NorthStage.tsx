@@ -27,6 +27,8 @@ interface NorthStageProps {
   playBar: ReactNode;
   /** 手机布局：手牌紧凑显示 */
   dense?: boolean;
+  /** 手机布局的可用宽度（px），用于自动收紧手牌步长 */
+  handFitWidth?: number;
 }
 
 export default function NorthStage({
@@ -43,6 +45,7 @@ export default function NorthStage({
   bidBar,
   playBar,
   dense = false,
+  handFitWidth,
 }: NorthStageProps) {
   return (
     <div className="stage">
@@ -61,6 +64,7 @@ export default function NorthStage({
           selectedIndices={selectedIndices}
           onToggleCard={onToggleCard}
           dense={dense}
+          handFitWidth={handFitWidth}
         />
       </div>
       {/* 北家报主栏：放在手牌下方（浮层，不占布局，与手牌张数无关） */}

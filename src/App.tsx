@@ -2069,6 +2069,7 @@ function App() {
         bidBar={northBidBar}
         playBar={northPlayBar}
         dense={mobileLayout}
+        handFitWidth={mobileLayout ? layoutMode.width - 20 : undefined}
       />
 
       {/* ---- 中部：西家 + 牌桌 + 东家 ---- */}
@@ -2235,6 +2236,7 @@ function App() {
         handMode={playerModes[bottomHandPosition]}
         onToggleMode={() => toggleMode(bottomHandPosition)}
         dense={mobileLayout}
+        handFitWidth={mobileLayout ? layoutMode.width - 20 : undefined}
       />
 
       {/* 甩牌被拦：只告知出牌者「被拦了」，不透露是谁 / 哪些牌 / 对方持有什么；
