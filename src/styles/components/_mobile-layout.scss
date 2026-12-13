@@ -1,0 +1,470 @@
+// ============================================================
+// 手机布局（MOBILE_UX_PLAN.md 4.2 纵向三段式）
+// 只在 .app--mobile 下生效：顶部状态条 / 中部牌桌 / 底部手牌 + 大按钮条。
+// 桌面布局完全不受影响。
+// ============================================================
+
+@use '../tokens' as *;
+
+/* ---- 根布局：menu / status / north / table / bottom ---- */
+.app--mobile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "menu"
+    "status"
+    "north"
+    "table"
+    "bottom";
+
+  > .menu-bar {
+    grid-area: menu;
+  }
+
+  > .mobile-status {
+    grid-area: status;
+  }
+
+  > .stage {
+    grid-area: north;
+  }
+
+  > .table {
+    grid-area: table;
+  }
+
+  > .bottom-area {
+    grid-area: bottom;
+  }
+
+  /* 开始界面占满菜单栏以下的全部区域 */
+  > .start-screen {
+    grid-area: 2 / 1 / 6 / 2;
+  }
+}
+
+/* ---- 顶部状态条 ---- */
+.mobile-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  padding: 2px 10px;
+  overflow-x: auto;
+  white-space: nowrap;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+  background: rgba(0, 0, 0, 0.34);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  user-select: none;
+}
+
+.mobile-status__item b {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.mobile-status__item--trump b {
+  font-size: 15px;
+  color: var(--trump-color, #fff);
+}
+
+.mobile-status__score {
+  font-size: 15px;
+  color: var(--score-color, #fff);
+}
+
+.mobile-status__voids {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.mobile-voids {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.mobile-voids__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mobile-voids__seat {
+  min-width: 48px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.mobile-voids__door {
+  font-weight: 700;
+  color: var(--void-color, #fff);
+}
+
+.mobile-voids__none {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* ---- 北家区域：只留手牌，紧凑标签 ---- */
+.app--mobile .stage {
+  padding: 0;
+  min-height: 0;
+}
+
+.app--mobile .stage__line {
+  gap: 0;
+  width: 100%;
+}
+
+/* 北家：标签放到屏幕左侧，不再压在牌面上 */
+.app--mobile .stage .opponent-hand {
+  width: 100%;
+}
+
+.app--mobile .stage .opponent-hand > .label-row {
+  left: 4px;
+}
+
+.app--mobile .opponent-hand {
+  position: relative;
+  gap: 1px;
+}
+
+/* 方位 / 模式 / 显示切换：改为手牌左上角的浮层，不占布局高度（牌桌需要 ~150px） */
+.app--mobile .opponent-hand > .label-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.app--mobile .opponent-hand__top-area {
+  height: auto;
+}
+
+.app--mobile .label-row {
+  gap: 4px;
+}
+
+.app--mobile .label-row__name {
+  font-size: 12px;
+}
+
+.app--mobile .label-row__toggle {
+  padding: 1px 6px;
+  font-size: 11px;
+}
+
+.app--mobile .opponent-hand__count {
+  font-size: 11px;
+  line-height: 12px;
+}
+
+/* 东西家手牌的标签行（模式 / 显示）在手机上省掉，避免挤压牌桌 */
+.app--mobile .table__west .label-row,
+.app--mobile .table__east .label-row {
+  display: none;
+}
+
+/* 隐藏装饰性标题，把高度留给牌桌 */
+.app--mobile .game-title,
+.app--mobile .game-subtitle {
+  display: none;
+}
+
+/* ---- 中部牌桌 ---- */
+.app--mobile .table {
+  padding: 0 4px;
+  overflow-y: auto;
+}
+
+.app--mobile .table__center {
+  gap: 2px;
+}
+
+.app--mobile .side-line--below-bid {
+  margin-top: 0;
+}
+
+.app--mobile .trick-area {
+  gap: 0;
+  padding: 1px 4px;
+  border-radius: 8px;
+}
+
+.app--mobile .trick-area__center {
+  width: 72px;
+  height: 44px;
+  gap: 0;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+/* 手机上不放「显示上轮」回看（桌面功能），牌桌高度留给对局 */
+.app--mobile .trick-area__last-check {
+  display: none;
+}
+
+.app--mobile .play-slot {
+  gap: 0;
+}
+
+.app--mobile .play-slot__label {
+  font-size: 9px;
+  line-height: 9px;
+}
+
+/* 撤销 / 查看底牌 / 继续托管：放到牌桌右上角的空角落（浮层，不占牌桌高度） */
+.app--mobile .action-row {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 20;
+  gap: 4px;
+  margin: 0;
+}
+
+.app--mobile .bottom-reveal__trigger {
+  position: static;
+  padding: 3px 8px;
+  font-size: 11px;
+  transform: none;
+}
+
+.app--mobile .undo-button {
+  width: auto;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.app--mobile .resume-button {
+  position: static;
+  height: auto;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.app--mobile .play-slot__voids {
+  margin-left: 2px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 11px;
+}
+
+.app--mobile .play-slot__divider {
+  height: 26px;
+}
+
+.app--mobile .phase-hint {
+  font-size: 12px;
+}
+
+/* ---- 底部：手牌 + 大按钮条 ---- */
+.app--mobile .bottom-area {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 6px 2px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.28));
+}
+
+/* 标题 / 模式按钮 / 张数：浮在手牌左上角，不占高度 */
+.app--mobile .bottom-header {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  z-index: 30;
+  margin: 0;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.app--mobile .bottom-title,
+.app--mobile .bottom-count {
+  font-size: 12px;
+}
+
+/* 埋底栏在最前（紧贴标题），报主栏其次，然后手牌，最后出牌栏 */
+.app--mobile .center-row {
+  margin: 0;
+}
+
+.app--mobile .center-row--spaced:not(.center-row--playbar) {
+  order: 1;
+}
+
+.app--mobile .center-row:not(.center-row--spaced):not(.center-row--playbar) {
+  order: 2;
+}
+
+.app--mobile .hand-row {
+  order: 3;
+}
+
+.app--mobile .center-row--playbar {
+  order: 4;
+  height: auto;
+  margin-top: 2px;
+}
+
+/* 报主栏：手机上压缩到 ~80px 高（按钮保持 44px） */
+.app--mobile .bidding-bar {
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.app--mobile .bidding-bar__suit {
+  gap: 1px;
+  min-width: 44px;
+  padding: 2px 3px;
+}
+
+.app--mobile .bidding-bar__suit-button {
+  width: 44px;
+  height: 44px;
+  font-size: 24px;
+}
+
+.app--mobile .bidding-bar__count {
+  font-size: 12px;
+}
+
+.app--mobile .bidding-bar__action {
+  min-width: 40px;
+  padding: 1px 5px;
+  font-size: 10px;
+}
+
+.app--mobile .bidding-bar__joker-label {
+  font-size: 10px;
+}
+
+.app--mobile .bidding-bar__joker-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.app--mobile .bidding-bar__pass-group {
+  padding-left: 6px;
+}
+
+.app--mobile .bidding-bar__pass {
+  min-width: 40px;
+  padding: 1px 5px;
+  font-size: 10px;
+}
+
+/* 手牌紧凑模式隐藏组标签（牌面本身已按门分组，省下 ~16px 给牌桌） */
+.app--mobile .player-hand--dense .player-hand__group-label {
+  display: none;
+}
+
+.app--mobile .player-hand--dense .player-hand__group {
+  gap: 0;
+}
+
+/* 出牌栏：底部的固定大按钮条 */
+.app--mobile .play-bar {
+  gap: 8px;
+  padding: 3px 10px;
+  border-radius: 8px;
+}
+
+.app--mobile .play-bar__icon {
+  font-size: 18px;
+}
+
+.app--mobile .play-bar__title {
+  font-size: 12px;
+}
+
+.app--mobile .play-bar__hint {
+  font-size: 11px;
+}
+
+.app--mobile .play-bar__beat {
+  max-width: 100px;
+  font-size: 11px;
+}
+
+.app--mobile .play-bar__count-value {
+  font-size: 18px;
+}
+
+.app--mobile .play-bar__button {
+  min-height: 44px;
+  padding: 4px 14px;
+  font-size: 13px;
+
+  &--play {
+    padding: 4px 18px;
+  }
+}
+
+/* 埋底控制栏紧凑一点 */
+.app--mobile .bottom-cards {
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+
+.app--mobile .bottom-cards__icon {
+  font-size: 18px;
+}
+
+.app--mobile .bottom-cards__title {
+  font-size: 13px;
+}
+
+.app--mobile .bottom-cards__hint {
+  font-size: 11px;
+}
+
+.app--mobile .bottom-cards__count-value {
+  font-size: 18px;
+}
+
+.app--mobile .bottom-cards__button {
+  min-height: 44px;
+}
+
+/* 空手牌时不要把底部署得很高 */
+.app--mobile .player-hand--empty {
+  min-height: 58px;
+  font-size: 12px;
+}
+
+.app--mobile .opponent-hand__empty,
+.app--mobile .opponent-hand__empty--side {
+  height: 58px;
+  font-size: 12px;
+}
+
+/* 结算：牌桌区可滚动，按钮保持触控尺寸 */
+.app--mobile .settlement {
+  max-width: min(520px, 100%);
+  padding: 8px 10px;
+  gap: 8px;
+}
+
+.app--mobile .settlement__button {
+  min-height: 44px;
+}
