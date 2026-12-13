@@ -341,17 +341,11 @@
   font-size: 12px;
 }
 
-/* 埋底栏在最前（紧贴标题），报主栏其次，然后手牌，最后出牌栏 */
+/* 手牌在最上，所有控制栏（埋底 / 报主 / 出牌）统一在手牌下方：
+   选中的牌向上浮时不会压到面板，拇指也更容易够到按钮 */
 .app--mobile .center-row {
+  order: 4;
   margin: 0;
-}
-
-.app--mobile .center-row--spaced:not(.center-row--playbar) {
-  order: 1;
-}
-
-.app--mobile .center-row:not(.center-row--spaced):not(.center-row--playbar) {
-  order: 2;
 }
 
 .app--mobile .hand-row {
@@ -359,7 +353,6 @@
 }
 
 .app--mobile .center-row--playbar {
-  order: 4;
   height: auto;
   margin-top: 2px;
 }
@@ -435,9 +428,14 @@
   overflow: visible;
 }
 
-/* 埋底（33 张）时一行放不下：横向滑动，组内卡片不会被裁 */
+/* 埋底（33 张）时一行放不下：横向滑动，组内卡片不会被裁。
+   padding-top + 负 margin：给「选中牌上浮 12px + 放大」留出空间，
+   否则 overflow-y:hidden 会把牌的上沿裁掉（看起来像被牌桌的深色区域挡住）。 */
 .app--mobile .hand-row--bury {
   justify-content: flex-start;
+  /* 负 margin 抵消 padding，视觉高度与原来一致；多出的 16px 只用于容纳上浮的牌 */
+  padding-top: 16px;
+  margin-top: -16px;
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
@@ -719,15 +717,19 @@
   min-width: max-content;
 }
 
-/* 出牌栏：底部的固定大按钮条 */
+/* 出牌栏：底部的固定大按钮条（去掉图标、压扁留白，按钮保持 44px） */
 .app--mobile .play-bar {
-  gap: 8px;
-  padding: 3px 10px;
+  gap: 6px;
+  padding: 2px 8px;
   border-radius: 8px;
 }
 
 .app--mobile .play-bar__icon {
-  font-size: 18px;
+  display: none;
+}
+
+.app--mobile .play-bar__info {
+  min-width: 0;
 }
 
 .app--mobile .play-bar__title {
@@ -735,53 +737,73 @@
 }
 
 .app--mobile .play-bar__hint {
-  font-size: 11px;
+  max-width: 190px;
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app--mobile .play-bar__beat {
-  max-width: 100px;
-  font-size: 11px;
+  max-width: 96px;
+  font-size: 10px;
+  line-height: 1.15;
 }
 
 .app--mobile .play-bar__count-value {
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .app--mobile .play-bar__button {
   min-height: 44px;
-  padding: 4px 14px;
+  padding: 4px 12px;
   font-size: 13px;
 
   &--play {
-    padding: 4px 18px;
+    padding: 4px 16px;
   }
 }
 
-/* 埋底控制栏紧凑一点 */
+/* 埋底栏：与出牌栏同尺寸（去图标、单行提示、按钮 44px） */
 .app--mobile .bottom-cards {
-  gap: 8px;
-  padding: 4px 10px;
+  gap: 6px;
+  padding: 2px 8px;
   border-radius: 8px;
 }
 
 .app--mobile .bottom-cards__icon {
-  font-size: 18px;
+  display: none;
+}
+
+.app--mobile .bottom-cards__info {
+  min-width: 0;
 }
 
 .app--mobile .bottom-cards__title {
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .app--mobile .bottom-cards__hint {
-  font-size: 11px;
+  max-width: 170px;
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app--mobile .bottom-cards__count-value {
-  font-size: 18px;
+  font-size: 16px;
+}
+
+.app--mobile .bottom-cards__points {
+  padding: 2px 6px;
+  font-size: 11px;
 }
 
 .app--mobile .bottom-cards__button {
   min-height: 44px;
+  padding: 4px 12px;
+  font-size: 13px;
 }
 
 /* 空手牌时不要把底部署得很高 */
