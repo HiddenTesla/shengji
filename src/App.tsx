@@ -102,7 +102,7 @@ import RedealDialog from "./components/dialogs/RedealDialog.tsx";
 import SeedDialog from "./components/dialogs/SeedDialog.tsx";
 import RulesDialog from "./components/dialogs/RulesDialog.tsx";
 import { type DeclareToast, type Hands, type UndoSnapshot } from "./app/types.ts";
-import { copyText, exitApp, onBackButton, saveTextFile } from "./app/platform.ts";
+import { copyText, exitApp, isTouchDevice, onBackButton, saveTextFile } from "./app/platform.ts";
 import {
   BID_WINDOW_SECONDS,
   BOTTOM_COUNT,
@@ -118,6 +118,8 @@ import { animatePlayedCards, animateTrickToWinner } from "./app/cardAnimation.ts
 function App() {
   // ---- 窗口较矮时整体缩放（保证一屏内尽量看到全部内容） ----
   const uiScaleStyle = useUiScale();
+  /** 触屏设备：菜单项/弹窗按钮按真实 44px 尺寸（--tap-size），右键增强默认关闭 */
+  const touchDevice = useMemo(() => isTouchDevice(), []);
 
   // ---- 游戏状态 ----
   /** 是否已开始游戏：载入页面时停在开始界面，点「开始游戏」才发牌 */
@@ -127,7 +129,7 @@ function App() {
   const [animatingCardIds, setAnimatingCardIds] = useState<Set<string>>(new Set());
   const [gameSpeed, setGameSpeed] = useState(3);
   /** 增强鼠标右键：开启后右键 = 点「出牌 / 埋底」（同时屏蔽浏览器右键菜单） */
-  const [rightClickConfirm, setRightClickConfirm] = useState(true);
+  const [rightClickConfirm, setRightClickConfirm] = useState(() => !isTouchDevice());
   /** 托管 AI 的报主策略（「AI → 报主策略」），默认沿用原来的「原始人」 */
   const [declareStrategy, setDeclareStrategy] = useState<DeclareStrategyId>(
     DEFAULT_DECLARE_STRATEGY,
@@ -1975,7 +1977,7 @@ function App() {
 
   return (
     <div
-      className="app"
+      className={touchDevice ? "app app--touch" : "app"}
       style={uiScaleStyle}
       onContextMenu={handleContextMenu}
     >

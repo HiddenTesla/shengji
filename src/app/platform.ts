@@ -17,6 +17,19 @@ export function isNativePlatform(): boolean {
   return Capacitor.isNativePlatform();
 }
 
+/** 主要指针是否为触屏（手机 / 平板 / 桌面浏览器触屏模式） */
+export function isTouchDevice(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  try {
+    return window.matchMedia("(pointer: coarse)").matches;
+  }
+  catch {
+    return false;
+  }
+}
+
 /** 复制文本到剪贴板；返回是否成功 */
 export async function copyText(text: string): Promise<boolean> {
   if (isNativePlatform()) {

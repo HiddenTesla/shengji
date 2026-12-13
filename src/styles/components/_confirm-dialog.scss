@@ -11,11 +11,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 12px 0;
+  /* 内容比视口高时可滚动（配合 .dialog 的 auto 外边距，顶部不会被裁掉） */
+  overflow-y: auto;
   background: rgba(0, 0, 0, 0.55);
 }
 
 .dialog {
   width: var(--dialog-width, 360px);
+  /* flex 容器里居中，同时允许内容过高时从顶部开始滚动 */
+  margin: auto;
   /* 在缩放后的 .app 里排版：用设计宽度而不是真实视口宽度，否则矮窗口会把弹窗挤窄 */
   max-width: calc(var(--app-width, 100vw) - 40px);
   padding: 20px 22px 16px;
@@ -80,4 +85,9 @@
     background: linear-gradient(135deg, #e53935, #c62828);
     color: #fff;
   }
+}
+
+/* 触屏：弹窗按钮至少 44 真实 CSS px 高 */
+.app--touch .dialog__button {
+  min-height: var(--tap-size, 44px);
 }

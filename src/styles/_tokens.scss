@@ -6,6 +6,10 @@
 // 层级
 $z-menu-bar: 40;
 
+// 触控命中尺寸（真实 CSS px；.app 被整体缩放，所以使用时需除以 --ui-scale，
+// 见 components/_app.scss 的 --tap-size）
+$tap-min: 44px;
+
 // 字号
 // （用 --app-height 而不是 vh：窗口变矮时整块界面会被 transform 缩小，vh 会被缩两次）
 $menu-font-size: clamp(13px, calc(var(--app-height, 100vh) * 0.016), 17px);

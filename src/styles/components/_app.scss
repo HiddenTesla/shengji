@@ -29,6 +29,13 @@
   -webkit-user-select: none;
 }
 
+/* 触屏设备：把最小命中尺寸换算回「缩放前的设计尺寸」。
+   .app 会用 transform: scale(--ui-scale) 缩小，44px 设计尺寸在手机上只剩 ~20px。
+   只作用于浮层类按钮（菜单 / 弹窗 / 开始界面），牌桌内的控件留给移动布局（P1）。 */
+.app--touch {
+  --tap-size: calc(#{$tap-min} / var(--ui-scale, 1));
+}
+
 /* ---- 左上角：等级 / 亮主 / 庄家 / 得分 ---- */
 .level-panel {
   position: absolute;

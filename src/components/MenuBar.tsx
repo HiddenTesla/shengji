@@ -88,6 +88,9 @@ function MenuItem({ onClick, checked, disabled, children }: {
 
 type MenuKey = 'game' | 'view' | 'options' | 'ai'
 
+/** 可展开子菜单的条目（触屏点击展开，桌面仍可 hover） */
+type SubmenuKey = 'rightclick' | 'speed' | 'declare';
+
 export default function MenuBar({
   onNewGame,
   onRedeal,
@@ -111,6 +114,8 @@ export default function MenuBar({
   hasActiveRound = true,
 }: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
+  /** 当前展开的子菜单：触屏没有 hover，必须点击才能展开 */
+  const [openSubmenu, setOpenSubmenu] = useState<SubmenuKey | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   // 点击菜单外 / 按 Esc 关闭
@@ -124,16 +129,25 @@ export default function MenuBar({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpenMenu(null);
     };
-    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [openMenu]);
 
   const toggle = (menu: MenuKey) => {
+    setOpenSubmenu(null);
     setOpenMenu(prev => (prev === menu ? null : menu));
+  };
+  const submenuClass = (key: SubmenuKey) => (
+    openSubmenu === key
+      ? "menu-bar__submenu-group menu-bar__submenu-group--open"
+      : "menu-bar__submenu-group"
+  );
+  const toggleSubmenu = (key: SubmenuKey) => {
+    setOpenSubmenu(prev => (prev === key ? null : key));
   };
   const closeThen = (action: () => void) => {
     setOpenMenu(null);
@@ -245,12 +259,14 @@ export default function MenuBar({
           <div role="menu" className="menu-bar__dropdown">
             {/* 增强鼠标右键：右键 = 点「出牌 / 埋底」；hover 后右侧展开「开启 / 关闭」子菜单 */}
             {onChangeRightClick && (
-              <div className="menu-bar__submenu-group">
+              <div className={submenuClass("rightclick")}>
                 <button
                   role="menuitem"
                   aria-haspopup="menu"
+                  aria-expanded={openSubmenu === "rightclick"}
                   title="右键 = 点「出牌 / 埋底」，同时屏蔽浏览器右键菜单"
                   className="menu-bar__item menu-bar__item--parent"
+                  onClick={() => toggleSubmenu("rightclick")}
                 >
                   增强鼠标右键
                   <span className="menu-bar__arrow">▸</span>
@@ -271,12 +287,14 @@ export default function MenuBar({
                 </div>
               </div>
             )}
-            {/* 光标移到「游戏速度」上，右侧展开速度子菜单 */}
-            <div className="menu-bar__submenu-group">
+            {/* 触屏点击 / 桌面鼠标移到「游戏速度」上，展开速度子菜单 */}
+            <div className={submenuClass("speed")}>
               <button
                 role="menuitem"
                 aria-haspopup="menu"
+                aria-expanded={openSubmenu === "speed"}
                 className="menu-bar__item menu-bar__item--parent"
+                onClick={() => toggleSubmenu("speed")}
               >
                 游戏速度
                 <span className="menu-bar__arrow">▸</span>
@@ -311,12 +329,14 @@ export default function MenuBar({
 
         {openMenu === 'ai' && (
           <div role="menu" className="menu-bar__dropdown">
-            {/* 光标移到「报主策略」上，右侧展开策略子菜单 */}
-            <div className="menu-bar__submenu-group">
+            {/* 触屏点击 / 桌面鼠标移到「报主策略」上，展开策略子菜单 */}
+            <div className={submenuClass("declare")}>
               <button
                 role="menuitem"
                 aria-haspopup="menu"
+                aria-expanded={openSubmenu === "declare"}
                 className="menu-bar__item menu-bar__item--parent"
+                onClick={() => toggleSubmenu("declare")}
               >
                 报主策略
                 <span className="menu-bar__arrow">▸</span>

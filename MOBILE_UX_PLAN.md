@@ -1,0 +1,218 @@
+# 移动端（Android WebView）体验改进方案
+
+> 状态：提案（未改代码）
+> 目标：解决手机端「按钮太小 / 控件重叠 / 牌面花色过大且难区分」三类问题。
+
+## 1. 症状
+
+Android 端（Capacitor + WebView，`sensorLandscape`）实测反馈：
+
+1. 按钮很小，不容易点到。
+2. 因分辨率原因，部分控件互相重叠。
+3. 部分机型上牌面花色图案太大，且红桃/方块、梅花/黑桃难以区分。
+
+## 2. 现状诊断
+
+### 2.1 缩放模型
+
+- `src/hooks/useUiScale.ts`：设计基准 **1100 × 900**，`scale = clamp(0.4, min(vw/1100, vh/900), 1)`，
+  `.app` 用 `transform: scale(var(--ui-scale))` 整体缩放，布局按 `vw/scale × vh/scale` 排版。
+- 手机横屏 WebView 视口通常只有 **780×360 ~ 914×411 CSS px**（本项目 AVD：1080×2400 @ density 420，
+  DPR 2.625 → 横屏 914×411），于是 `scale ≈ 0.4 ~ 0.46`。
+
+实际尺寸（design px → 手机 CSS px）：
+
+| 控件 | 设计值 | scale 0.4 | scale 0.457 |
+| --- | --- | --- | --- |
+| 报主花色按钮 `.bidding-bar__suit-button` | 44×44 | 17.6 | 20.1 |
+| 出牌栏按钮「出牌/提示/清空」高 | ~34 | 13.6 | 15.5 |
+| 菜单项高 | ~41.5 | 16.6 | 19.0 |
+| 手牌单张可点宽度（`OVERLAP = 34`） | 34 | 13.6 | 15.5 |
+| 牌面左上角点数 | 20~23 | 8.0~9.2 | 9.1~10.5 |
+| 牌面中央花色 | 42 | 16.8 | 19.2 |
+| 等级面板正文 | 16 | 6.4 | 7.3 |
+| 弹窗正文 | 12~13 | 4.8~5.2 | 5.5~5.9 |
+
+Android 触控目标建议 ≥ 48dp（≈44 CSS px），目前**所有可点元素只有推荐值的三到四成**。
+
+### 2.2 其他根因
+
+1. **缩放下限曾破坏「一屏装下」**：改动前 `MIN_SCALE = 0.4` 且不扣安全区，视口高度 < 360 CSS px
+   （刘海 + 手势条等）时布局仍按 900 高排，`.app { overflow: hidden }` 会裁掉底部手牌。
+   现已在 P0 中改为「按可用尺寸等比缩小、不设下限」（宁可整体更小，也不能裁切）。
+2. **targetSdk 36 强制 edge-to-edge**：`index.html` 没有 `viewport-fit=cover`，CSS 没有
+   `env(safe-area-inset-*)`，状态栏/手势条会压住菜单栏与手牌——很可能是「部分机型控件重叠」的主因。
+3. **Android 字体缩放/字体增强**：`.app` 没有 `-webkit-text-size-adjust`，系统放大字体时只放大文字不放大容器，
+   造成文字压字、压控件。
+4. **绝对定位浮层多**：`.level-panel`（左上/右上）、`.stage__under`（北家报主/出牌栏）、
+   `.phase-hint--floating`、甩牌横幅都是 `position: absolute`，缩放后容易互相压叠。
+5. **触屏专属缺陷**：
+   - 菜单「游戏速度 / 增强鼠标右键」是 `:hover` 才展开，触屏点不开；
+   - 「增强鼠标右键」默认开启，长按会触发 `contextmenu` → 可能误出牌。
+
+### 2.3 牌面花色
+
+- `CardComponent.tsx::SuitSymbol` 用 `fontFamily="Arial, sans-serif"` 的 `<text>` 输出 `SUIT_SYMBOL`
+  （`♠♥♣♦`）。Android 上会 fallback 到 Noto Symbols / Noto Color Emoji，**字号、字形、颜色都不受控**，
+  这解释了「部分机型图案太大」。
+- 颜色区分度不足：`♥ #c62828` vs `♦ #e65100`、`♠ #111111` vs `♣ #1b5e20`，在 9~10 CSS px 下几乎同色，
+  只能靠形状区分。
+- 中央花色 `42`（牌宽 71 的 59%）过大，压过左上角的识别信息。
+
+## 3. P0：低风险快速修复（约 0.5~1 天）
+
+> **实现状态（2026-12-13）：已完成。** `npm test`（160）、`npm run build`、
+> `scripts/build-apk.sh --skip-web`（APK 构建）均通过。
+> 已落地：viewport 安全区、文字缩放、`pointerdown` 关闭、子菜单点击展开、
+> 触屏默认关闭右键增强、缩放下限修正、`$tap-min` / `--tap-size` 与浮层按钮最小高度。
+> **未覆盖**：牌桌内的按钮（出牌栏 / 报主栏 / 手牌热区）仍受整体缩放限制，留给 P1。
+
+| 改动 | 位置 |
+| --- | --- |
+| `viewport-fit=cover` | `index.html` |
+| `padding: env(safe-area-inset-*)`（或统一 inset 变量） | `src/styles/_base.scss`、`.app` |
+| `-webkit-text-size-adjust: 100%; text-size-adjust: 100%` | `_base.scss` |
+| `touch-action: manipulation`、`-webkit-tap-highlight-color: transparent` | `_base.scss` |
+| 必要时 Android 侧 `settings.textZoom = 100` | `MainActivity`（WebView 设置） |
+| 修正最小缩放导致的裁切（高度优先 fit / `visualViewport` 监听） | `src/hooks/useUiScale.ts` |
+| 触屏模式（`isNativePlatform() \|\| matchMedia('(pointer: coarse)')`）下：右键增强默认关闭 | `App.tsx`、`MenuBar.tsx`、`platform.ts` |
+| 子菜单改点击展开（保留桌面 hover）：父项加 onClick + `--open` 类 | `MenuBar.tsx`、`_menu-bar.scss` |
+| 弹窗外部关闭用 `pointerdown` 取代 `mousedown` | `MenuBar.tsx`、`PlayLogDialog.tsx` |
+| 统一触控最小尺寸 token `--tap-min: 44px` | `_tokens.scss` |
+
+> 注意：P0 只能缓解，牌子/按钮的实际尺寸仍受整体缩放限制，根治需要 P1。
+
+## 4. P1：手机布局模式（推荐主线，3~5 天）
+
+### 4.1 模式切换
+
+- 新增 `useLayoutMode()`（复用 `platform.ts::isNativePlatform` + `matchMedia`），在 `.app` 上挂
+  `app--touch` / `app--mobile`。
+- 移动端**不再用整块 transform 缩放**（或只缩牌桌区域），布局用 `dvh` 而非固定 900。
+- 桌面端保持现状；切换用媒体查询/容器查询，避免破坏现有 Playwright 断言的类名与几何。
+
+### 4.2 纵向三段式布局
+
+1. **顶部状态条**：等级 / 主 / 庄家 / 比分压缩为一行或两行；断门改为弹层查看。
+   替代现在两个 `position: absolute` 的 `.level-panel`。
+2. **中部 `TrickArea`**：高度自适应，牌按容器尺寸计算 `scale`。
+3. **底部手牌 + 固定大按钮条**：出牌 / 提示 / 清空 / 埋底，高 48~52 CSS px。
+
+### 4.3 消除浮层压叠
+
+- `.stage__under`（北家出牌/报主栏）、`.phase-hint--floating`、甩牌横幅在移动布局中改为**占位行**
+  或底部操作条，不再绝对定位盖在牌桌上。
+
+### 4.4 手牌触控
+
+- 两行方案（13+12 张）或单行 + 横向滑动，保证每张露出 ≥ 28~32 CSS px。
+- 点选后上浮 12px + 轻微放大作为反馈；组标签可缩小。
+- 建议同时保留「选满后队列式换牌」行为（`src/utils/selection.ts::enqueueSelection`）。
+
+### 4.5 菜单与弹窗
+
+- 菜单收进「☰」抽屉：全屏/侧滑面板、条目高 48，替代 hover 子菜单。
+- 弹窗改全屏 sheet（可横向滚动 + 14~16px 正文）：
+  `InitialHandsDialog`（1200 宽、25 张一行）、`CardTrackerDialog`（990 宽）、`RoundSettlement` 等。
+  否则缩到 0.4 时正文只有 5px。
+
+## 5. P2：牌面重做（1~2 天，可与 P1 并行）
+
+1. **花色改用内联 SVG path**：4 个 `viewBox 0 0 100 100` 的路径替换 `SuitSymbol` 的 `<text>`，
+   彻底摆脱 Android 字体 fallback；王牌已用 `clown.svg`，有现成先例。
+   `SUIT_SYMBOL`（文字符号）保留给门标签、记牌器、`cardDisplayText` 等文本场景。
+2. **四色牌方案**（直接解决两组难区分）：
+   - ♠ 近黑 `#1b1b1b`
+   - ♥ 正红 `#d32f2f`
+   - ♣ 绿 `#1b7f3b`
+   - ♦ 蓝 `#1565c0`
+   - 若坚持传统三色，则必须靠形状 + 描边区分（♣ 加双线/描边、♦ 提高饱和度）。
+3. **比例调整**：
+   - 中央花色 `42 → 26~30`（约牌宽 40%），降低不透明度当水印；
+   - 左上角花色放大（15/18 → 20+）作为主识别区；
+   - 点数加白描边（`paint-order: stroke`），保证 9~10 CSS px 仍清晰。
+4. **统一花色色板**：目前 `CardComponent.cardColor()`、`PlayerHand.SUIT_COLORS`、`TRUMP_TEXT_COLORS` 各写一份，
+   容易不一致，收敛到一个模块。
+5. 可选：级牌/主牌在角标加金框（复用已有 `mark` 机制），提供颜色之外的信息冗余。
+
+## 6. 验收标准
+
+### 6.1 设备矩阵
+
+- 视口：800×360、914×411、960×432、1024×600、1280×800。
+- DPR 2 / 3；系统字体 1.0 / 1.3；左右刘海各测一次。
+
+### 6.2 可量化断言
+
+- 所有可点元素命中区 ≥ 44×44 CSS px，相邻可点元素间距 ≥ 8px（脚本遍历 `getBoundingClientRect`）。
+- 无纵向溢出：`.app` 内元素不被裁切，`scrollHeight === clientHeight`。
+- 关键矩形两两不相交：状态条、`TrickArea`、出牌栏、北家栏、手牌区。
+- 牌面在 40~50px 宽度下四种花色两两可区分（截图对比 + 最小字号检查）。
+
+## 7. 本地模拟 Android WebView
+
+### 7.1 Edge（等价于 Chrome 的设备工具栏）
+
+- `F12` → Toggle device emulation，或 `Ctrl+Shift+M`。
+- 自定义设备：914×411、DPR 2.625（Settings → Devices → Add custom device）。
+- 支持 Rotate、Show rulers、Show media queries、Capture full size screenshot、CPU/网络节流。
+- 远程调试 WebView：`edge://inspect/#devices`（与 `chrome://inspect` 等价，需 `adb devices` 有设备）。
+
+### 7.2 Firefox（仅近似）
+
+- `Ctrl+Shift+M` 打开 Responsive Design Mode；设备下拉 / 自定义尺寸 / 旋转 / DPR / Touch simulation。
+- 限制：Gecko 内核，不是 WebView；字体 fallback、emoji、SVG 文本渲染都不同；无法调试 Android WebView。
+- 只适合布局与断点的快速自查。
+
+### 7.3 Android 模拟器（真 WebView，推荐验收）
+
+本机已就绪：SDK `C:\Users\chen9\AppData\Local\Android\Sdk`，AVD `Medium_Phone_API_37.0`
+（x86_64，1080×2400，density 420 → 横屏 914×411 CSS px），`adb` 37.0.3 可用。
+
+```bash
+"$HOME/AppData/Local/Android/Sdk/emulator/emulator.exe" -avd Medium_Phone_API_37.0
+
+bash scripts/build-apk.sh
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n com.example.shengji/.MainActivity
+
+adb exec-out screencap -p > shot.png
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+```
+
+- 远程调试：`chrome://inspect` / `edge://inspect`（debug 包默认开启 WebView 调试）。
+- 快速换「机型」：`adb shell wm size 2340x1080 && adb shell wm density 420`（恢复：`wm size reset`、`wm density reset`）。
+- 开发期可用 `capacitor.config.ts` 的 `server: { url: "http://10.0.2.2:5174", cleartext: true }` 直连 dev server，
+  验证后移除。
+
+### 7.4 真机
+
+`adb devices` → 同上安装/启动 → `edge://inspect` 调试。牌面字形 / emoji 问题只有真机和模拟器能 100% 复现。
+
+### 7.5 现场核对
+
+在 WebView DevTools console 里：
+
+```js
+innerWidth, innerHeight,
+getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')
+```
+
+应得到 `914 / 411 / 0.457` 量级，即可验证「按钮只有 17~20 CSS px」等结论。
+
+## 8. 实施顺序与工作量
+
+| 阶段 | 内容 | 预计 |
+| --- | --- | --- |
+| P0 | safe-area、字体缩放、触屏菜单/右键、min-scale 裁切 | 0.5~1 天 |
+| P2 | 花色 vector 化 + 四色 + 中央花色缩小（独立于布局） | 1~2 天 |
+| P1 | 移动布局模式：三段式、大按钮条、手牌两行、菜单抽屉、弹窗 sheet | 3~5 天 |
+
+建议顺序：P0 → P2 → P1（P2 可并行）。P1 完成后方可删除 P0 中的尺寸补丁。
+
+## 9. 待确认问题
+
+1. 牌面采用「四色牌」（♠黑/♥红/♣绿/♦蓝）还是保持传统三色、仅靠形状区分？
+2. 手牌倾向「两行」还是「单行 + 横向滑动」？
+3. 移动端是否保留顶部菜单（改为 ☰ 抽屉），还是把常用操作放到牌桌上的按钮条？

@@ -12,8 +12,6 @@ import { cssVars } from '../utils/cssVars.ts';
 /** 设计基准尺寸：真实窗口小于它时整体等比缩小 */
 const DESIGN_WIDTH = 1100;
 const DESIGN_HEIGHT = 900;
-/** 最小缩放：再小也不缩了，避免文字小到看不清（更矮的窗口仍可能被裁切） */
-const MIN_SCALE = 0.4;
 
 interface UiScale {
   /** 界面缩放比例（1 = 不缩放） */
@@ -24,18 +22,27 @@ interface UiScale {
   height: number;
 }
 
+/** 读取 html 上由 env(safe-area-inset-*) 定义的安全区（px） */
+function readSafeInset(name: string): number {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(name);
+  const value = Number.parseFloat(raw);
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 function measure(): UiScale {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const scale = Math.min(
-    1,
-    Math.max(MIN_SCALE, Math.min(vw / DESIGN_WIDTH, vh / DESIGN_HEIGHT)),
-  );
-  const rounded = Math.round(scale * 1000) / 1000;
+  const safeX = readSafeInset("--safe-left") + readSafeInset("--safe-right");
+  const safeY = readSafeInset("--safe-top") + readSafeInset("--safe-bottom");
+  const vw = Math.max(1, window.innerWidth - safeX);
+  const vh = Math.max(1, window.innerHeight - safeY);
+  // 不设缩放下限：宁可整体更小，也不让 .app 的 overflow:hidden 裁掉底部手牌。
+  // 真正解决「按钮太小 / 文字太小」靠移动布局模式（见 MOBILE_UX_PLAN.md P1）。
+  const scale = Math.round(
+    Math.min(1, vw / DESIGN_WIDTH, vh / DESIGN_HEIGHT) * 1000,
+  ) / 1000;
   return {
-    scale: rounded,
-    width: Math.round(vw / rounded),
-    height: Math.round(vh / rounded),
+    scale,
+    width: Math.round(vw / scale),
+    height: Math.round(vh / scale),
   };
 }
 
@@ -51,9 +58,15 @@ export function useUiScale(): CSSProperties {
         setSize(measure());
       });
     };
-    window.addEventListener('resize', onResize);
+    window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onResize);
+    // visualViewport 能更早捕捉到 Android 上系统栏 / 键盘引起的视口变化
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", onResize);
     return () => {
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
+      viewport?.removeEventListener("resize", onResize);
       if (frame !== 0) window.cancelAnimationFrame(frame);
     };
   }, []);

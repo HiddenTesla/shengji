@@ -190,8 +190,8 @@ export default function PlayLogDialog({
       if (winnerDropdownRef.current?.contains(event.target as Node)) return;
       setWinnerMenuOpen(false);
     };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [winnerMenuOpen]);
 
   // 每次打开都回到默认视图：对局中 = 图形记录，结算 = JSON 文本
