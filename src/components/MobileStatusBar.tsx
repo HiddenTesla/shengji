@@ -11,6 +11,7 @@ import {
   type PlayerPosition,
   ALL_POSITIONS,
   POSITION_NAME_ZH,
+  PlayerMode,
   RANK_NAME,
   SUIT_SYMBOL,
   Suit,
@@ -32,6 +33,11 @@ interface MobileStatusBarProps {
   voids: VoidMap | null;
   /** 甩牌被拦（只在手机状态条里提示，不再浮在牌桌顶部） */
   throwBlocked?: boolean;
+  /** 底部正在展示哪一家手牌 / 是否手动（点击可切换托管） */
+  handPosition: PlayerPosition;
+  handMode: PlayerMode;
+  handCount: number;
+  onToggleHandMode: () => void;
 }
 
 export default function MobileStatusBar({
@@ -42,6 +48,10 @@ export default function MobileStatusBar({
   playState,
   voids,
   throwBlocked = false,
+  handPosition,
+  handMode,
+  handCount,
+  onToggleHandMode,
 }: MobileStatusBarProps) {
   const [voidsOpen, setVoidsOpen] = useState(false);
   const trumpText = trumpSuit !== null
@@ -71,6 +81,15 @@ export default function MobileStatusBar({
       <span className="mobile-status__item">
         庄 <b>{banker ? `${POSITION_NAME_ZH[banker]}家` : "—"}</b>
       </span>
+      <button
+        type="button"
+        className="mobile-status__mode"
+        title="切换托管 / 手动"
+        onClick={onToggleHandMode}
+      >
+        {POSITION_NAME_ZH[handPosition]}{handCount}张 ·
+        {handMode === PlayerMode.Manual ? "手动" : "托管"}
+      </button>
       {playState && (
         <>
           <span className="mobile-status__item">

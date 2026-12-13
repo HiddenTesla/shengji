@@ -76,6 +76,19 @@
   color: var(--score-color, #fff);
 }
 
+.mobile-status__mode {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
 .mobile-status__voids {
   flex-shrink: 0;
   margin-left: auto;
@@ -318,16 +331,9 @@
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.28));
 }
 
-/* 标题 / 模式按钮 / 张数：浮在手牌左上角，不占高度 */
+/* 标题 / 模式按钮 / 张数：已移到顶部状态条（手牌变宽时不再被浮层压住） */
 .app--mobile .bottom-header {
-  position: absolute;
-  top: 0;
-  left: 8px;
-  z-index: 30;
-  margin: 0;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.35);
+  display: none;
 }
 
 .app--mobile .bottom-title,
@@ -454,6 +460,265 @@
 
 .app--mobile .player-hand__card--selected {
   z-index: 300;
+}
+
+/* ============================================================
+   4.5 ☰ 抽屉菜单
+   ============================================================ */
+.menu-bar--mobile {
+  gap: 8px;
+}
+
+.mobile-menu__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 100%;
+  font-size: 20px;
+  line-height: 1;
+  color: #fff;
+  cursor: pointer;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+
+  &:active {
+    background: rgba(255, 255, 255, 0.16);
+  }
+}
+
+.mobile-menu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.mobile-menu {
+  display: flex;
+  flex-direction: column;
+  width: min(360px, 86vw);
+  height: 100%;
+  background: #1c2b1d;
+  border-left: 1px solid rgba(255, 215, 0, 0.35);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.5);
+  animation: mobileMenuIn 0.18s ease-out;
+}
+
+@keyframes mobileMenuIn {
+  from {
+    transform: translateX(100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+.mobile-menu__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 4px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.mobile-menu__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.mobile-menu__close {
+  width: 44px;
+  height: 44px;
+  font-size: 17px;
+  color: #fff;
+  cursor: pointer;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.mobile-menu__scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 16px;
+}
+
+.mobile-menu__section {
+  padding: 12px 16px 4px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.mobile-menu__item {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 15px;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: transparent;
+
+  &:active {
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  &:disabled {
+    opacity: 0.38;
+    cursor: default;
+  }
+
+  &--checked {
+    font-weight: 700;
+    color: $color-gold;
+  }
+}
+
+.mobile-menu__check {
+  width: 16px;
+  flex-shrink: 0;
+  color: $color-gold;
+}
+
+.mobile-menu__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 16px 10px;
+}
+
+.mobile-menu__chip-label {
+  min-width: 84px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.mobile-menu__chip {
+  min-width: 44px;
+  height: 40px;
+  padding: 0 10px;
+  font-size: 14px;
+  color: #fff;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+
+  &--active {
+    font-weight: 700;
+    color: $color-gold;
+    background: rgba(255, 215, 0, 0.16);
+    border-color: rgba(255, 215, 0, 0.6);
+  }
+}
+
+/* ============================================================
+   4.5 弹窗：全屏 sheet
+   ============================================================ */
+.app--mobile .dialog-overlay {
+  align-items: stretch;
+  padding: 0;
+}
+
+.app--mobile .dialog {
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 12px 14px 10px;
+  overflow-y: auto;
+  border: none;
+  border-radius: 0;
+}
+
+.app--mobile .dialog__title {
+  margin-bottom: 6px;
+  font-size: 18px;
+}
+
+.app--mobile .dialog__desc {
+  font-size: 15px;
+}
+
+.app--mobile .dialog__content {
+  margin-top: 10px;
+}
+
+.app--mobile .dialog__footer {
+  position: sticky;
+  bottom: 0;
+  margin-top: 12px;
+  padding: 8px 0 2px;
+  background: linear-gradient(transparent, $panel-bg-dark 40%);
+}
+
+.app--mobile .option-row {
+  font-size: 15px;
+}
+
+.app--mobile .option-input,
+.app--mobile .option-select {
+  font-size: 16px;
+}
+
+/* 出牌记录 / 完整日志：整屏 */
+.app--mobile .log-overlay {
+  padding: 0;
+}
+
+.app--mobile .log-panel {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 10px 12px 8px;
+  border: none;
+  border-radius: 0;
+}
+
+/* 底牌弹窗：整屏 */
+.app--mobile .bottom-reveal {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border: none;
+  border-radius: 0;
+}
+
+/* 四家初始手牌：弹窗内可读，行内横向滑动 */
+.app--mobile .initial-hands {
+  max-height: none;
+  overflow: visible;
+}
+
+.app--mobile .initial-hands__groups {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 记牌器：行宽超出时可横向滑动 */
+.app--mobile .tracker {
+  overflow-x: auto;
+}
+
+.app--mobile .tracker__row {
+  min-width: max-content;
 }
 
 /* 出牌栏：底部的固定大按钮条 */

@@ -52,6 +52,8 @@ interface MenuBarProps {
   onChangeDeclareStrategy: (id: DeclareStrategyId) => void;
   /** 是否已有本局（已发过牌）：false = 开始界面，依赖本局的菜单项置灰 */
   hasActiveRound?: boolean;
+  /** 手机布局：渲染「☰ + 抽屉菜单」，代替桌面下拉/子菜单 */
+  mobile?: boolean;
 }
 
 /**
@@ -86,6 +88,35 @@ function MenuItem({ onClick, checked, disabled, children }: {
   );
 }
 
+/** 手机抽屉里的条目（48px 高，无子菜单） */
+function MobileItem({ onClick, checked, disabled, children }: {
+  onClick: () => void;
+  checked?: boolean;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  const isRadio = checked !== undefined;
+  return (
+    <button
+      type="button"
+      role={isRadio ? "menuitemradio" : "menuitem"}
+      aria-checked={isRadio ? checked : undefined}
+      disabled={disabled}
+      className={isRadio && checked
+        ? "mobile-menu__item mobile-menu__item--checked"
+        : "mobile-menu__item"}
+      onClick={onClick}
+    >
+      {isRadio && (
+        <span className="mobile-menu__check">
+          {checked ? "✓" : ""}
+        </span>
+      )}
+      {children}
+    </button>
+  );
+}
+
 type MenuKey = 'game' | 'view' | 'options' | 'ai'
 
 /** 可展开子菜单的条目（触屏点击展开，桌面仍可 hover） */
@@ -112,11 +143,24 @@ export default function MenuBar({
   declareStrategy,
   onChangeDeclareStrategy,
   hasActiveRound = true,
+  mobile = false,
 }: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   /** 当前展开的子菜单：触屏没有 hover，必须点击才能展开 */
   const [openSubmenu, setOpenSubmenu] = useState<SubmenuKey | null>(null);
+  /** 手机抽屉菜单 */
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+
+  // 手机抽屉：Esc 关闭
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
 
   // 点击菜单外 / 按 Esc 关闭
   useEffect(() => {
@@ -153,6 +197,167 @@ export default function MenuBar({
     setOpenMenu(null);
     action();
   };
+  const closeDrawerThen = (action: () => void) => {
+    setDrawerOpen(false);
+    action();
+  };
+
+  // ---- 手机：☰ + 侧滑抽屉（所有条目平铺，无 hover 子菜单） ----
+  if (mobile) {
+    return (
+      <div ref={rootRef} className="menu-bar menu-bar--mobile">
+        <button
+          type="button"
+          className="mobile-menu__toggle"
+          aria-label="菜单"
+          aria-haspopup="dialog"
+          onClick={() => setDrawerOpen(true)}
+        >
+          ☰
+        </button>
+        <span className="menu-bar__title">
+          升级 · 拖拉机
+        </span>
+
+        {drawerOpen && (
+          <div
+            className="mobile-menu-overlay"
+            onClick={() => setDrawerOpen(false)}
+          >
+            <div
+              className="mobile-menu"
+              role="dialog"
+              aria-modal="true"
+              aria-label="菜单"
+              onClick={event => event.stopPropagation()}
+            >
+              <div className="mobile-menu__header">
+                <span className="mobile-menu__title">菜单</span>
+                <button
+                  type="button"
+                  className="mobile-menu__close"
+                  aria-label="关闭菜单"
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="mobile-menu__scroll">
+                <div className="mobile-menu__section">游戏</div>
+                <MobileItem onClick={() => closeDrawerThen(onNewGame)}>
+                  新的一局…
+                </MobileItem>
+                <MobileItem
+                  disabled={!hasActiveRound}
+                  onClick={() => closeDrawerThen(onRedeal)}
+                >
+                  重新发牌…
+                </MobileItem>
+                <MobileItem
+                  disabled={!hasActiveRound}
+                  onClick={() => closeDrawerThen(onExportState)}
+                >
+                  导出局面…
+                </MobileItem>
+                <MobileItem onClick={() => closeDrawerThen(onImportState)}>
+                  导入局面…
+                </MobileItem>
+
+                <div className="mobile-menu__section">查看</div>
+                <MobileItem
+                  disabled={!hasActiveRound}
+                  onClick={() => closeDrawerThen(onViewPlayLog)}
+                >
+                  出牌记录…{showPrivilegeMarks && <PrivilegeMark level={1} />}
+                </MobileItem>
+                <MobileItem
+                  disabled={!hasActiveRound}
+                  onClick={() => closeDrawerThen(onViewTracker)}
+                >
+                  记牌器…{showPrivilegeMarks && <PrivilegeMark level={1} />}
+                </MobileItem>
+                <MobileItem
+                  disabled={!hasActiveRound || !hasInitialHands}
+                  onClick={() => closeDrawerThen(onViewInitialHands)}
+                >
+                  初始手牌…{showPrivilegeMarks && <PrivilegeMark level={2} />}
+                </MobileItem>
+                <MobileItem
+                  disabled={!hasActiveRound || !hasBottomCards}
+                  onClick={() => closeDrawerThen(onViewBottomCards)}
+                >
+                  查看底牌…{showPrivilegeMarks && <PrivilegeMark level={2} />}
+                </MobileItem>
+                <MobileItem
+                  disabled={!hasActiveRound}
+                  onClick={() => closeDrawerThen(onViewSeed)}
+                >
+                  查看种子…
+                </MobileItem>
+                <MobileItem onClick={() => closeDrawerThen(onViewRules)}>
+                  自定义规则…
+                </MobileItem>
+
+                <div className="mobile-menu__section">选项</div>
+                <div className="mobile-menu__chips">
+                  <span className="mobile-menu__chip-label">游戏速度</span>
+                  {SPEED_LEVELS.map(level => (
+                    <button
+                      key={level}
+                      type="button"
+                      className={gameSpeed === level
+                        ? "mobile-menu__chip mobile-menu__chip--active"
+                        : "mobile-menu__chip"}
+                      onClick={() => closeDrawerThen(() => onChangeSpeed(level))}
+                    >
+                      {level}
+                    </button>
+                  ))}
+                </div>
+                {onChangeRightClick && (
+                  <div className="mobile-menu__chips">
+                    <span className="mobile-menu__chip-label">增强鼠标右键</span>
+                    <button
+                      type="button"
+                      className={rightClickConfirm
+                        ? "mobile-menu__chip mobile-menu__chip--active"
+                        : "mobile-menu__chip"}
+                      onClick={() => closeDrawerThen(() => onChangeRightClick(true))}
+                    >
+                      开启
+                    </button>
+                    <button
+                      type="button"
+                      className={!rightClickConfirm
+                        ? "mobile-menu__chip mobile-menu__chip--active"
+                        : "mobile-menu__chip"}
+                      onClick={() => closeDrawerThen(() => onChangeRightClick(false))}
+                    >
+                      关闭
+                    </button>
+                  </div>
+                )}
+
+                <div className="mobile-menu__section">AI</div>
+                {DECLARE_STRATEGIES.map(strategy => (
+                  <MobileItem
+                    key={strategy.id}
+                    checked={declareStrategy === strategy.id}
+                    onClick={() => closeDrawerThen(() => onChangeDeclareStrategy(strategy.id))}
+                  >
+                    <span title={strategy.description}>
+                      {strategy.name}
+                    </span>
+                  </MobileItem>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const buttonClassName = (menu: MenuKey) =>
     openMenu === menu ? 'menu-bar__button menu-bar__button--open' : 'menu-bar__button';

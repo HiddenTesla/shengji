@@ -145,12 +145,21 @@ Android 触控目标建议 ≥ 48dp（≈44 CSS px），目前**所有可点元�
 - 实测（914×411，导入 `fixtures/ai/001`）：`--hand-step: 30px`；点牌后 computed transform
   `matrix(1.08, 0, 0, 1.08, 0, -12)`、外层 z-index 300、选中计数 1，牌桌仍 153 无溢出。
 
-### 4.5 菜单与弹窗
+### 4.5 菜单与弹窗（已完成 2026-12-13）
 
-- 菜单收进「☰」抽屉：全屏/侧滑面板、条目高 48，替代 hover 子菜单。
-- 弹窗改全屏 sheet（可横向滚动 + 14~16px 正文）：
-  `InitialHandsDialog`（1200 宽、25 张一行）、`CardTrackerDialog`（990 宽）、`RoundSettlement` 等。
-  否则缩到 0.4 时正文只有 5px。
+- `MenuBar` 新增 `mobile` prop：手机渲染「☰」+ 右侧抽屉（宽 360px / 86vw、全高、滑入动画）。
+  条目 48px 高，分「游戏 / 查看 / 选项 / AI」四段；游戏速度与右键增强用 44×40 chip；
+  选中项带 ✓；遮罩 / ✕ / Esc 关闭。**桌面下拉与子菜单完全不变**。
+- 弹窗（`.app--mobile .dialog`）变全屏 sheet：宽 100%、无圆角、内容可滚动，
+  footer `position: sticky` 始终可点；按钮 44px。
+- 出牌记录 / 完整日志（`.log-panel`）与底牌弹窗（`.bottom-reveal`）同样整屏。
+- 四家初始手牌：行内 `overflow-x: auto`（每行 1347px → 可视 779px 横向滑动）；
+  记牌器：`.tracker__row { min-width: max-content }` + 容器横向滚动（932 → 871）。
+- 底部手牌的标题 / 托管切换移到顶部状态条（`mobile-status__mode`，例「北 25张 · 手动」，点击切换），
+  避免 25 张手牌变宽时被浮层压住。
+- 验证（914×411）：抽屉 360×411、条目 48、chip 40；对话框 914×411、圆角 0、
+  footer sticky（347–401）、按钮 44、内容 scrollHeight 707/411；日志面板 914×411。
+  桌面 1280×800 点击「游戏」仍弹出普通下拉。
 
 ## 5. P2：牌面重做（1~2 天，可与 P1 并行）
 

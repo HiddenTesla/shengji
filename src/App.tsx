@@ -1471,6 +1471,7 @@ function App() {
       declareStrategy={declareStrategy}
       onChangeDeclareStrategy={setDeclareStrategy}
       hasActiveRound={started}
+      mobile={mobileLayout}
     />
   );
 
@@ -2020,6 +2021,10 @@ function App() {
             playState={playState}
             voids={voids}
             throwBlocked={isPlaying && Boolean(playState?.trick.throwBlocked)}
+            handPosition={bottomHandPosition}
+            handMode={playerModes[bottomHandPosition]}
+            handCount={handForDisplay.length}
+            onToggleHandMode={() => toggleMode(bottomHandPosition)}
           />
         )
         : (
