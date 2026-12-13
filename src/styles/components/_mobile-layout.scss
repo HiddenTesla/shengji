@@ -452,14 +452,12 @@
   margin: 0 auto;
 }
 
-/* 选中反馈：上浮 12px + 轻微放大，并盖住右侧相邻牌 */
+/* 选中反馈：上浮 12px + 轻微放大。**不再抬高 z-index**——
+   否则选中的牌会盖住右侧相邻牌的「露出条」，导致下一张点不到（埋底时最明显）。
+   保持原有层叠顺序：右侧的牌仍在上层，选中牌只靠上浮的金色描边做反馈。 */
 .app--mobile .card--selected {
   transform: translateY(-12px) scale(1.08);
   transform-origin: bottom center;
-}
-
-.app--mobile .player-hand__card--selected {
-  z-index: 300;
 }
 
 /* ============================================================

@@ -140,8 +140,8 @@ Android 触控目标建议 ≥ 48dp（≈44 CSS px），目前**所有可点元�
   `step = clamp(14, 30, (可用宽 - 门数×牌宽 - 门间距) / Σ(n-1))`；
   App 传 `layoutMode.width - 20`（914→30 / 780→27 / 700→23，25 张全部可见不裁切）。
   33 张埋底时 `.hand-row--bury` 仍可横向滚动并隐藏滚动条。
-- 选中反馈：`.card--selected` 在手机上 `translateY(-12px) scale(1.08)`，外层 `z-index: 300`，
-  选中的牌盖在相邻牌上面。
+- 选中反馈：`.card--selected` 在手机上 `translateY(-12px) scale(1.08)`；**不抬高 z-index**，
+  保持原有层叠顺序（抬高会盖住右侧相邻牌的露出条，埋底时下一张很难点中）。
 - 组标签在手机上隐藏（手牌已按门分组），高度让给牌桌。
 - 保留「选满后队列式换牌」（`enqueueSelection` 未改）。
 - 实测（914×411，导入 `fixtures/ai/001`）：`--hand-step: 30px`；点牌后 computed transform
