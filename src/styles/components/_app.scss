@@ -36,6 +36,13 @@
   --tap-size: calc(#{$tap-min} / var(--ui-scale, 1));
 }
 
+/* 手机布局模式（useLayoutMode：触屏 + 视口短边 < 560）：
+   4.2~4.5 的三段式布局会在这里接管。目前仍沿用桌面等比缩放——
+   牌桌 / 手牌还是固定设计尺寸，直接取消 transform 会让 .table 高度塔成 0。 */
+.app--mobile {
+  --mobile-layout: 1;
+}
+
 /* ---- 左上角：等级 / 亮主 / 庄家 / 得分 ---- */
 .level-panel {
   position: absolute;

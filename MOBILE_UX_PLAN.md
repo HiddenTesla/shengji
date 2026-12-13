@@ -84,12 +84,19 @@ Android 触控目标建议 ≥ 48dp（≈44 CSS px），目前**所有可点元�
 
 ## 4. P1：手机布局模式（推荐主线，3~5 天）
 
-### 4.1 模式切换
+### 4.1 模式切换（已完成 2026-12-13）
 
-- 新增 `useLayoutMode()`（复用 `platform.ts::isNativePlatform` + `matchMedia`），在 `.app` 上挂
-  `app--touch` / `app--mobile`。
-- 移动端**不再用整块 transform 缩放**（或只缩牌桌区域），布局用 `dvh` 而非固定 900。
-- 桌面端保持现状；切换用媒体查询/容器查询，避免破坏现有 Playwright 断言的类名与几何。
+- 新增 `src/hooks/useLayoutMode.ts`：`touch = isTouchDevice() || isNativePlatform()`，
+  `mode = touch && 视口短边 < 560 ? "mobile" : "desktop"`；监听 `resize` / `orientationchange` /
+  `visualViewport.resize` / `(pointer: coarse)` 变化。
+- App 根节点类名：`app` + `app--touch` + `app--mobile`（桌面只有 `app`）；
+  `.app--mobile` 定义 `--mobile-layout: 1`，作为后续布局的开关标记。
+- `_base.scss` 的 body / `#root` 尺寸兜底改为 `100dvh`（不支持时回退 `100vh`）。
+- **暂缓项**：「移动端不再用整块 transform 缩放」依赖 4.2 的三段式布局——当前牌桌 / 手牌
+  仍是固定设计尺寸，直接取消缩放会让 `.table` 高度塌成 0，因此 `useUiScale` 在 mobile 模式下
+  暂时保持等比缩放；4.2 完成时把 mobile 分支改为 `scale = 1` 即可。
+- 验证（Playwright 5173）：鼠标 921×450 → `app`；模拟 `pointer: coarse` 921×450 →
+  `app app--touch app--mobile`；模拟触屏 1280×800 → `app app--touch`（桌面布局）；恢复后回到 `app`。
 
 ### 4.2 纵向三段式布局
 
