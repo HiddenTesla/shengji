@@ -147,7 +147,10 @@ export default function BottomArea({
         )}
       </div>
 
-      <div className="hand-row" data-player-hand={handPosition}>
+      <div
+        className={isBurying ? "hand-row hand-row--bury" : "hand-row"}
+        data-player-hand={handPosition}
+      >
         {isBurying && burierIsAuto ? (
           <div className="auto-bury">
             {autoPaused

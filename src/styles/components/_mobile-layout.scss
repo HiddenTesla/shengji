@@ -415,6 +415,47 @@
   gap: 0;
 }
 
+/* ---- 手牌触控（4.4）：每张露出 30px（JS：DENSE_OVERLAP） ---------------- */
+.app--mobile .hand-row {
+  position: relative;
+  z-index: 2;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+/* 手牌本身的横向溢出交给 .hand-row，紧凑模式不再自己裁切 */
+.app--mobile .hand-row .player-hand {
+  max-width: none;
+  overflow: visible;
+}
+
+/* 埋底（33 张）时一行放不下：横向滑动，组内卡片不会被裁 */
+.app--mobile .hand-row--bury {
+  justify-content: flex-start;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.app--mobile .hand-row--bury::-webkit-scrollbar {
+  display: none;
+}
+
+.app--mobile .hand-row--bury > .player-hand {
+  margin: 0 auto;
+}
+
+/* 选中反馈：上浮 12px + 轻微放大，并盖住右侧相邻牌 */
+.app--mobile .card--selected {
+  transform: translateY(-12px) scale(1.08);
+  transform-origin: bottom center;
+}
+
+.app--mobile .player-hand__card--selected {
+  z-index: 300;
+}
+
 /* 出牌栏：底部的固定大按钮条 */
 .app--mobile .play-bar {
   gap: 8px;

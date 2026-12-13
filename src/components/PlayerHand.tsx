@@ -28,8 +28,8 @@ interface PlayerHandProps {
 
 /** 手牌重叠偏移量（与 `.player-hand__card` 的默认步长一致） */
 const OVERLAP = 34;
-/** 手机布局的手牌几何（33 张埋底时也不至于横向溢出） */
-const DENSE_OVERLAP = 24;
+/** 手机布局的手牌几何（25 张约 763px；33 张埋底时靠 hand-row 横向滑动） */
+const DENSE_OVERLAP = 30;
 const DENSE_SCALE = 0.6;
 
 /** 花色颜色映射 — 与卡牌一致 */
@@ -144,7 +144,9 @@ function GroupSection({
           return (
             <div
               key={card.id}
-              className="player-hand__card"
+              className={isSelected
+                ? "player-hand__card player-hand__card--selected"
+                : "player-hand__card"}
               data-hand-card-id={card.id}
               style={cssVars({ '--card-index': idx })}
             >
