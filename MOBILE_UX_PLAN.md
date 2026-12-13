@@ -92,23 +92,47 @@ Android 触控目标建议 ≥ 48dp（≈44 CSS px），目前**所有可点元�
 - App 根节点类名：`app` + `app--touch` + `app--mobile`（桌面只有 `app`）；
   `.app--mobile` 定义 `--mobile-layout: 1`，作为后续布局的开关标记。
 - `_base.scss` 的 body / `#root` 尺寸兜底改为 `100dvh`（不支持时回退 `100vh`）。
-- **暂缓项**：「移动端不再用整块 transform 缩放」依赖 4.2 的三段式布局——当前牌桌 / 手牌
-  仍是固定设计尺寸，直接取消缩放会让 `.table` 高度塌成 0，因此 `useUiScale` 在 mobile 模式下
-  暂时保持等比缩放；4.2 完成时把 mobile 分支改为 `scale = 1` 即可。
+- 原「暂停整块 transform」的暂缓项**已在 4.2 完成**：`useUiScale(mode)` 在 mobile 模式下返回
+  `scale = 1`、宽高直接取视口（安全区已由 `#root` padding 扣掉）。
 - 验证（Playwright 5173）：鼠标 921×450 → `app`；模拟 `pointer: coarse` 921×450 →
   `app app--touch app--mobile`；模拟触屏 1280×800 → `app app--touch`（桌面布局）；恢复后回到 `app`。
 
-### 4.2 纵向三段式布局
+### 4.2 纵向三段式布局（已完成 2026-12-13）
 
 1. **顶部状态条**：等级 / 主 / 庄家 / 比分压缩为一行或两行；断门改为弹层查看。
    替代现在两个 `position: absolute` 的 `.level-panel`。
 2. **中部 `TrickArea`**：高度自适应，牌按容器尺寸计算 `scale`。
 3. **底部手牌 + 固定大按钮条**：出牌 / 提示 / 清空 / 埋底，高 48~52 CSS px。
 
-### 4.3 消除浮层压叠
+实现：
 
-- `.stage__under`（北家出牌/报主栏）、`.phase-hint--floating`、甩牌横幅在移动布局中改为**占位行**
-  或底部操作条，不再绝对定位盖在牌桌上。
+- `useUiScale(mode)`：mobile → `scale = 1`，`--app-width/height` = 视口尺寸（安全区已扣）。
+- `.app--mobile` 改为 CSS grid：`menu / status / north / table / bottom`
+  （`src/styles/components/_mobile-layout.scss`）。
+- 顶部新组件 `MobileStatusBar`：南北/东西等级、主、庄家、闲/庄得分 + 「断门」按钮
+  （`ConfirmDialog` 弹层列出四家断门）。
+- 中部：`TrickArea` 新增 `dense`（牌 0.62→0.40、槽位 168→124、中心 44px）；
+  北家 / 东西家手牌 `dense`（0.6 倍牌、步长 24 / 14 / 20，东西家每列 4 张），
+  方位标签行改为浮层（不占高度）。
+- 底部：手牌 `dense`（0.6 倍、步长 24）；出牌栏固定在底部、**所有手动玩家共用**，
+  按钮 `min-height: 44px`；手机底部手牌显示「当前操作者」
+  （北家出牌时不用去点上方的小牌）。
+- 撤销 / 查看底牌改为牌桌右上角浮层（紧凑文案，不占牌桌高度）；发牌/叫主阶段隐藏，
+  避免与北家报主栏叠在一起。
+- 验证（914×411，导入 `fixtures/ai/001`）：menu 36 / status 30 / stage 71 / table 153 / bottom 122，
+  `.app` 与 `.table` 均无滚动；牌桌 4 个出牌位 + 中心信息完整可见；
+  点南家 3 张牌 → 出牌成功；轮到北家时底部自动切换为北家手牌，点 D6 出牌成功。
+
+### 4.3 消除浮层压叠（已完成 2026-12-13）
+
+- `.stage__under`（北家报主栏）：mobile 改 `position: static`，作为北家手牌下方的**占位行**
+  （发牌/叫主阶段牌桌本来就是空的，牌桌被压到 ~30px 也不影响操作）。
+- `.phase-hint--floating`（「托管已暂停」）：mobile 直接隐藏，改由动作栏里的「▶ 继续托管」按钮提示。
+- 甩牌横幅 `.throw-blocked`：mobile 不再渲染，改为 `MobileStatusBar` 里的红色药丸提示
+  （`throwBlocked` prop），始终在状态条占位，不浮在牌桌顶部。
+- 阶段提示（发牌 / 叫主）在 mobile 压成一行（10px、ellipsis），装进变矮的牌桌。
+- 实测（914×411，发牌阶段）：stage 64–226（含报主栏 89）、table 226–256（31）、bottom 256–411，
+  三者无重叠，`.app` 无滚动；出牌阶段仍为 table 153 / app 411（`scrollHeight === clientHeight`）。
 
 ### 4.4 手牌触控
 

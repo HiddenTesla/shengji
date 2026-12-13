@@ -30,6 +30,8 @@ interface MobileStatusBarProps {
   bottomTrump: boolean;
   playState: PlayState | null;
   voids: VoidMap | null;
+  /** 甩牌被拦（只在手机状态条里提示，不再浮在牌桌顶部） */
+  throwBlocked?: boolean;
 }
 
 export default function MobileStatusBar({
@@ -39,6 +41,7 @@ export default function MobileStatusBar({
   bottomTrump,
   playState,
   voids,
+  throwBlocked = false,
 }: MobileStatusBarProps) {
   const [voidsOpen, setVoidsOpen] = useState(false);
   const trumpText = trumpSuit !== null
@@ -94,6 +97,11 @@ export default function MobileStatusBar({
         >
           断门{voidSeats.length > 0 ? ` ${voidSeats.length}` : ""}
         </button>
+      )}
+      {throwBlocked && (
+        <span className="mobile-status__alert">
+          ⛔ 甩牌被拦了，已自动出小
+        </span>
       )}
 
       <ConfirmDialog

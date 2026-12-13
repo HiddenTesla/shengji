@@ -25,6 +25,8 @@ interface NorthStageProps {
   onToggleCard?: (index: number) => void;
   bidBar: ReactNode;
   playBar: ReactNode;
+  /** 手机布局：手牌紧凑显示 */
+  dense?: boolean;
 }
 
 export default function NorthStage({
@@ -40,6 +42,7 @@ export default function NorthStage({
   onToggleCard,
   bidBar,
   playBar,
+  dense = false,
 }: NorthStageProps) {
   return (
     <div className="stage">
@@ -57,6 +60,7 @@ export default function NorthStage({
           sourceCardIds={sourceCardIds}
           selectedIndices={selectedIndices}
           onToggleCard={onToggleCard}
+          dense={dense}
         />
       </div>
       {/* 北家报主栏：放在手牌下方（浮层，不占布局，与手牌张数无关） */}

@@ -23,6 +23,8 @@ interface BottomRevealProps {
   levelRank: Rank;
   open: boolean;
   showPrivilegeMark: boolean;
+  /** 手机布局：只显示图标，省宽度 */
+  compact?: boolean;
   onOpen: () => void;
   onClose: () => void;
 }
@@ -34,6 +36,7 @@ export default function BottomReveal({
   levelRank,
   open,
   showPrivilegeMark,
+  compact = false,
   onOpen,
   onClose,
 }: BottomRevealProps) {
@@ -79,7 +82,7 @@ export default function BottomReveal({
         aria-hidden={!hasBuried}
         tabIndex={hasBuried ? 0 : -1}
       >
-        🂠 查看底牌{showPrivilegeMark && <PrivilegeMark level={2} />}
+        🂠 {compact ? "" : "查看底牌"}{showPrivilegeMark && <PrivilegeMark level={2} />}
       </button>
 
       {/* 弹窗 */}

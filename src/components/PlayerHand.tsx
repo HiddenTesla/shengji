@@ -22,12 +22,15 @@ interface PlayerHandProps {
   onToggleCard?: (index: number) => void;
   /** 当前埋底阶段标记为从原底牌拿起的牌 */
   sourceCardIds?: Set<string>;
+  /** 手机布局：牌面与步长都缩小（4.2 三段式布局） */
+  dense?: boolean;
 }
 
-/** 手牌重叠偏移量（与 `.player-hand__card` 的 left 步长一致） */
+/** 手牌重叠偏移量（与 `.player-hand__card` 的默认步长一致） */
 const OVERLAP = 34;
-/** 手牌缩放后单牌宽度 */
-const CARD_W_SMALL = 71 * 0.95;
+/** 手机布局的手牌几何（33 张埋底时也不至于横向溢出） */
+const DENSE_OVERLAP = 24;
+const DENSE_SCALE = 0.6;
 
 /** 花色颜色映射 — 与卡牌一致 */
 const SUIT_COLORS: Record<string, string> = {
@@ -45,6 +48,7 @@ export default function PlayerHand({
   selectedIndices,
   onToggleCard,
   sourceCardIds,
+  dense = false,
 }: PlayerHandProps) {
   /** 对子 / 拖拉机标记（按牌的 id） */
   const marks = useMemo(
@@ -63,7 +67,7 @@ export default function PlayerHand({
   let globalIdx = 0;
 
   return (
-    <div className="player-hand">
+    <div className={dense ? "player-hand player-hand--dense" : "player-hand"}>
       {groups.map((group) => {
         const groupStartIdx = globalIdx;
         globalIdx += group.cards.length;
@@ -76,6 +80,7 @@ export default function PlayerHand({
             selectedIndices={selectedIndices}
             onToggleCard={onToggleCard}
             sourceCardIds={sourceCardIds}
+            dense={dense}
           />
         );
       })}
@@ -90,6 +95,7 @@ function GroupSection({
   selectedIndices,
   onToggleCard,
   sourceCardIds,
+  dense,
 }: {
   group: CardGroup;
   groupStartIdx: number;
@@ -97,9 +103,14 @@ function GroupSection({
   selectedIndices?: Set<number>;
   onToggleCard?: (index: number) => void;
   sourceCardIds?: Set<string>;
+  dense: boolean;
 }) {
   const count = group.cards.length;
-  const width = (count - 1) * OVERLAP + CARD_W_SMALL;
+  const overlap = dense ? DENSE_OVERLAP : OVERLAP;
+  const cardScale = dense ? DENSE_SCALE : 0.95;
+  const cardW = 71 * cardScale;
+  const width = (count - 1) * overlap + cardW;
+  const height = 96 * cardScale + 4;
   const color = SUIT_COLORS[group.kind] ?? 'rgba(255,255,255,0.6)';
 
   return (
@@ -120,7 +131,11 @@ function GroupSection({
       {/* 牌 */}
       <div
         className="player-hand__cards"
-        style={cssVars({ '--cards-width': `${width}px` })}
+        style={cssVars({
+          '--cards-width': `${width}px`,
+          '--hand-step': `${overlap}px`,
+          '--hand-height': `${height}px`,
+        })}
       >
         {group.cards.map((card, idx) => {
           const globalIdx = groupStartIdx + idx;
@@ -137,6 +152,7 @@ function GroupSection({
                 card={card}
                 faceUp={true}
                 small={true}
+                scale={dense ? cardScale : undefined}
                 badge={sourceCardIds?.has(card.id) ? '底' : undefined}
                 mark={mark
                   ? {

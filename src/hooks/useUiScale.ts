@@ -1,13 +1,15 @@
 // ============================================================
-// useUiScale —— 窗口不够高（或不够宽）时把整个游戏界面等比缩小
+// useUiScale —— 桌面：窗口不够高（或不够宽）时把整个游戏界面等比缩小
 // 布局仍按「设计基准尺寸」排版（--app-width / --app-height），再用 transform
-// 缩放到真实窗口大小（--ui-scale）；这样矮窗口下也能一屏看到全部内容，
-// 而不是让牌桌 / 四家手牌被 overflow:hidden 裁掉。
+// 缩放到真实窗口大小（--ui-scale）；这样矮窗口下也能一屏看到全部内容。
+// 手机模式（LayoutMode = "mobile"）：**不再整体缩放**，直接按真实视口排版，
+// 由 .app--mobile 的三段式布局（MOBILE_UX_PLAN.md 4.2）负责一屏装下。
 // 返回值直接交给根节点 `.app` 的 style。
 // ============================================================
 
 import { type CSSProperties, useEffect, useMemo, useState } from 'react';
 import { cssVars } from '../utils/cssVars.ts';
+import type { LayoutMode } from './useLayoutMode.ts';
 
 /** 设计基准尺寸：真实窗口小于它时整体等比缩小 */
 const DESIGN_WIDTH = 1100;
@@ -29,13 +31,16 @@ function readSafeInset(name: string): number {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
-function measure(): UiScale {
+function measure(mode: LayoutMode): UiScale {
   const safeX = readSafeInset("--safe-left") + readSafeInset("--safe-right");
   const safeY = readSafeInset("--safe-top") + readSafeInset("--safe-bottom");
   const vw = Math.max(1, window.innerWidth - safeX);
   const vh = Math.max(1, window.innerHeight - safeY);
+  // 手机布局：按真实视口排版，不再整体缩放（安全区已由 #root 的 padding 扣掉）
+  if (mode === "mobile") {
+    return { scale: 1, width: Math.round(vw), height: Math.round(vh) };
+  }
   // 不设缩放下限：宁可整体更小，也不让 .app 的 overflow:hidden 裁掉底部手牌。
-  // 真正解决「按钮太小 / 文字太小」靠移动布局模式（见 MOBILE_UX_PLAN.md P1）。
   const scale = Math.round(
     Math.min(1, vw / DESIGN_WIDTH, vh / DESIGN_HEIGHT) * 1000,
   ) / 1000;
@@ -46,16 +51,17 @@ function measure(): UiScale {
   };
 }
 
-export function useUiScale(): CSSProperties {
-  const [size, setSize] = useState<UiScale>(measure);
+export function useUiScale(mode: LayoutMode = "desktop"): CSSProperties {
+  const [size, setSize] = useState<UiScale>(() => measure(mode));
 
   useEffect(() => {
+    setSize(measure(mode));
     let frame = 0;
     const onResize = () => {
       if (frame !== 0) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
-        setSize(measure());
+        setSize(measure(mode));
       });
     };
     window.addEventListener("resize", onResize);
@@ -69,7 +75,7 @@ export function useUiScale(): CSSProperties {
       viewport?.removeEventListener("resize", onResize);
       if (frame !== 0) window.cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [mode]);
 
   return useMemo(() => cssVars({
     '--ui-scale': String(size.scale),

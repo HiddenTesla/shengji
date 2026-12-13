@@ -32,20 +32,34 @@ interface TrickAreaProps {
   trumpSuit: Suit | null;
   levelRank: Rank;
   animatingCardIds: Set<string>;
+  /** 手机布局：更小的牌面 / 槽位（4.2 三段式布局） */
+  dense?: boolean;
 }
 
-/** 出牌区用的牌缩放（比手牌更小） */
-const CARD_SCALE = 0.62;
-const CARD_W = 71 * CARD_SCALE;
-/** 一手多张牌时的重叠步长上限 */
-const STEP_MAX = 26;
-/** 每手牌区域宽度（多张牌在此宽度内压缩重叠） */
-const SLOT_W = 168;
-/** 同时显示上一墩时：「上轮｜分隔线｜本墩」占用的总间隔（gap 4 + 线 1 + gap 4） */
-const COMPARE_GAP = 9;
-/** 同时显示上一墩时，每手牌的区域宽度上限（牌桌会随之变宽，太宽会挤压东西家出牌栏） */
-const COMPARE_SLOT_MAX = 208;
-/** 每组牌至少要露出的宽度（能看清左上角的点数 + 花色）占牌宽的比例 */
+/** 一手牌的几何参数（桌面 / 手机两套） */
+interface TrickMetrics {
+  cardScale: number;
+  stepMax: number;
+  slotW: number;
+  compareSlotMax: number;
+}
+
+const NORMAL_METRICS: TrickMetrics = {
+  cardScale: 0.62,
+  stepMax: 26,
+  slotW: 168,
+  compareSlotMax: 208,
+};
+
+/** 手机：牌桌一块只有 ~150px 高，牌面必须更小 */
+const DENSE_METRICS: TrickMetrics = {
+  cardScale: 0.4,
+  stepMax: 15,
+  slotW: 124,
+  compareSlotMax: 150,
+};
+
+/** 每手牌至少要露出的宽度（能看清左上角的点数 + 花色）占牌宽的比例 */
 const STRIP_RATIO = 0.45;
 /** 张数过多时牌面缩放的保底值（再小就没意义了，超出部分继续重叠） */
 const COMPARE_MIN_SCALE = 0.3;
@@ -71,7 +85,9 @@ export default function TrickArea({
   trumpSuit,
   levelRank,
   animatingCardIds,
+  dense = false,
 }: TrickAreaProps) {
+  const metrics = dense ? DENSE_METRICS : NORMAL_METRICS;
   const { trick } = state;
   const trickNo = state.tricks.length + 1;
   const leadLabel = trick.leadDoor ? doorLabel(trick.leadDoor) : null;
@@ -92,8 +108,8 @@ export default function TrickArea({
     return Math.max(...SLOTS.map(slot => compareSlotWidth(Math.max(
       trick.plays.find(p => p.player === slot.player)?.cards.length ?? 0,
       lastTrick.plays.find(p => p.player === slot.player)?.cards.length ?? 0,
-    ))));
-  }, [compare, lastTrick, trick.plays]);
+    ), metrics)));
+  }, [compare, lastTrick, trick.plays, metrics]);
   // 断门推断：只依据已出的牌（撤销后重算，自然回退）
   const voids = useMemo(
     () => inferVoids([...state.tricks, state.trick], trumpSuit, levelRank),
@@ -124,6 +140,7 @@ export default function TrickArea({
               lastIsWinner={compare && lastTrick.winner === slot.player}
               dimCurrent={compare}
               compareWidth={compareWidth}
+              metrics={metrics}
               attempt={isLeadSlot ? trick.throwAttempt : []}
               attemptOpen={openTrick === trickNo}
               onToggleAttempt={() => setOpenTrick(openTrick === trickNo ? null : trickNo)}
@@ -189,10 +206,15 @@ interface CardLayout {
   height: number;
 }
 
-function layoutAtScale(cards: Card[], width: number, scale: number): CardLayout {
+function layoutAtScale(
+  cards: Card[],
+  width: number,
+  scale: number,
+  stepMax: number,
+): CardLayout {
   const n = cards.length;
   const cardW = 71 * scale;
-  const step = n > 1 ? Math.min(STEP_MAX, (width - cardW) / (n - 1)) : 0;
+  const step = n > 1 ? Math.min(stepMax, (width - cardW) / (n - 1)) : 0;
   return {
     step,
     width: n > 0 ? (n - 1) * step + cardW : cardW,
@@ -202,8 +224,8 @@ function layoutAtScale(cards: Card[], width: number, scale: number): CardLayout 
 }
 
 /** 一组牌在限定宽度内的重叠步长与总宽 */
-function layoutCards(cards: Card[], width: number): CardLayout {
-  return layoutAtScale(cards, width, CARD_SCALE);
+function layoutCards(cards: Card[], width: number, metrics: TrickMetrics): CardLayout {
+  return layoutAtScale(cards, width, metrics.cardScale, metrics.stepMax);
 }
 
 /**
@@ -211,19 +233,26 @@ function layoutCards(cards: Card[], width: number): CardLayout {
  * 所以先按张数把牌面缩小，保证每张牌都露出左上角的点数 + 花色
  * （缩放下限 COMPARE_MIN_SCALE，超过部分继续重叠）。
  */
-function layoutCompare(cards: Card[], width: number): CardLayout {
+function layoutCompare(
+  cards: Card[],
+  width: number,
+  metrics: TrickMetrics,
+): CardLayout {
   const n = cards.length;
-  if (n <= 1) return layoutAtScale(cards, width, CARD_SCALE);
+  if (n <= 1) return layoutAtScale(cards, width, metrics.cardScale, metrics.stepMax);
   // 步长 >= STRIP_RATIO * 牌宽 时，牌角才露得出来
   const maxCardW = width / (1 + STRIP_RATIO * (n - 1));
-  const scale = Math.max(COMPARE_MIN_SCALE, Math.min(CARD_SCALE, maxCardW / 71));
-  return layoutAtScale(cards, width, scale);
+  const scale = Math.max(
+    COMPARE_MIN_SCALE,
+    Math.min(metrics.cardScale, maxCardW / 71),
+  );
+  return layoutAtScale(cards, width, scale, metrics.stepMax);
 }
 
 /** 勾选「显示上轮」时每手牌的区域宽度：按张数加宽，避免一摞牌叠在一起 */
-function compareSlotWidth(n: number): number {
-  const need = 2 * (CARD_W + Math.max(0, n - 1) * STEP_MAX) + COMPARE_GAP;
-  return Math.min(COMPARE_SLOT_MAX, Math.max(SLOT_W, need));
+function compareSlotWidth(n: number, metrics: TrickMetrics): number {
+  const need = 2 * (71 * metrics.cardScale + Math.max(0, n - 1) * metrics.stepMax) + 9;
+  return Math.min(metrics.compareSlotMax, Math.max(metrics.slotW, need));
 }
 
 function PlaySlot({
@@ -236,6 +265,7 @@ function PlaySlot({
   lastIsWinner,
   dimCurrent,
   compareWidth,
+  metrics,
   attempt,
   attemptOpen,
   onToggleAttempt,
@@ -259,6 +289,7 @@ function PlaySlot({
   dimCurrent: boolean;
   /** 四家统一的区域宽度（勾选「显示上轮」时；null = 未勾选） */
   compareWidth: number | null;
+  metrics: TrickMetrics;
   /** 甩牌失败时「原本想甩的牌」（本墩内展示在实际出牌旁） */
   attempt: Card[];
   /** 「欲甩的牌」折叠框是否展开 */
@@ -273,10 +304,12 @@ function PlaySlot({
   const n = cards.length;
   const compare = lastCards.length > 0;
   // 两组并排时各占一半宽度；宽度由 TrickArea 统一给出，保证四家一致
-  const outerW = compareWidth ?? SLOT_W;
-  const groupW = compare ? (outerW - COMPARE_GAP) / 2 : outerW;
-  const current = compare ? layoutCompare(cards, groupW) : layoutCards(cards, groupW);
-  const previous = layoutCompare(lastCards, groupW);
+  const outerW = compareWidth ?? metrics.slotW;
+  const groupW = compare ? (outerW - 9) / 2 : outerW;
+  const current = compare
+    ? layoutCompare(cards, groupW, metrics)
+    : layoutCards(cards, groupW, metrics);
+  const previous = layoutCompare(lastCards, groupW, metrics);
 
   // 折叠框浮层：往牌桌外侧展开（西家向左，其余向右），不影响布局
   const sideLeft = player === PlayerPosition.West;
@@ -316,7 +349,10 @@ function PlaySlot({
         className={compare
           ? 'play-slot__cards-outer play-slot__cards-outer--compare'
           : 'play-slot__cards-outer'}
-        style={cssVars({ '--cards-outer-w': `${outerW}px` })}
+        style={cssVars({
+          '--cards-outer-w': `${outerW}px`,
+          '--cards-outer-h': `${96 * metrics.cardScale}px`,
+        })}
       >
         {/* 左：上一墩（保持清晰） */}
         {compare && (
@@ -415,7 +451,7 @@ function PlaySlot({
                   </div>
                   <div className="play-slot__attempt-cards">
                     {attempt.map(c => (
-                      <CardComponent key={c.id} card={c} faceUp={true} small={true} scale={CARD_SCALE} />
+                      <CardComponent key={c.id} card={c} faceUp={true} small={true} scale={metrics.cardScale} />
                     ))}
                   </div>
                 </div>

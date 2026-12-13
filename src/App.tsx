@@ -61,6 +61,7 @@ import {
 import { aiChoosePlay } from "./core/ai.ts";
 import { useUiScale } from "./hooks/useUiScale.ts";
 import { useLayoutMode } from "./hooks/useLayoutMode.ts";
+import MobileStatusBar from "./components/MobileStatusBar.tsx";
 import { SPEED_MULTIPLIERS } from "./utils/speed.ts";
 import {
   inferVoids,
@@ -117,10 +118,11 @@ import { forcedFollowIndicesOf, playedPlaysOf } from "./app/cards.ts";
 import { animatePlayedCards, animateTrickToWinner } from "./app/cardAnimation.ts";
 
 function App() {
-  // ---- 窗口较矮时整体缩放（保证一屏内尽量看到全部内容） ----
-  const uiScaleStyle = useUiScale();
   /** 桌面 / 手机布局模式：触屏且视口短边 < 560 视为手机 */
   const layoutMode = useLayoutMode();
+  const mobileLayout = layoutMode.mode === "mobile";
+  // ---- 桌面：窗口较矮时整体缩放；手机：按真实视口排版（scale = 1） ----
+  const uiScaleStyle = useUiScale(layoutMode.mode);
   const appClassName = layoutMode.mode === "mobile"
     ? "app app--touch app--mobile"
     : layoutMode.touch
@@ -1190,7 +1192,8 @@ function App() {
     recordAppliedPlay(playState, res.state);
     const appliedPlay = res.state.trick.plays[res.state.trick.plays.length - 1];
     if (appliedPlay) animatePlayedCards(playState.turn, appliedPlay.cards, setAnimatingCardIds);
-    if (playerModes[playState.turn] === PlayerMode.Manual) {
+    // 桌面：手动玩家出牌后自动翻开他的手牌；手机布局底部已经显示当前操作者的手牌，不再重复翻开
+    if (!mobileLayout && playerModes[playState.turn] === PlayerMode.Manual) {
       setVisibility(prev => prev[playState.turn]
         ? prev
         : { ...prev, [playState.turn]: true });
@@ -1877,18 +1880,28 @@ function App() {
   // 北家 / 南家的出牌栏都放在底部同一行（同一时刻只有一家轮到），并始终占位；
   // 西家 / 东家的出牌栏在各自侧栏里，不参与牌桌高度。
   const reservePlayBarRow = isPlaying;
-  const showBottomPlayBar = turnIsManual && playingTurn === PlayerPosition.South;
+  // 手机布局：所有手动玩家的出牌栏都统一放在底部（桌面：南家在底部，北家浮在牌桌上方）
+  const showBottomPlayBar = turnIsManual
+    && (mobileLayout || playingTurn === PlayerPosition.South);
 
-  const handForDisplay = shownHands.S;
+  /** 手机布局：底部手牌显示「当前该操作的人」（北家出牌时不用去点上方的小牌） */
+  const bottomHandPosition = mobileLayout && buryingManual && burier !== null
+    ? burier
+    : mobileLayout && turnIsManual && playingTurn !== null
+      ? playingTurn
+      : PlayerPosition.South;
+  const handForDisplay = shownHands[bottomHandPosition];
 
   const canSelectHand = (
-    (isBurying && burier === PlayerPosition.South && !burierIsAuto)
-    || (turnIsManual && playingTurn === PlayerPosition.South)
+    (isBurying && burier === bottomHandPosition && !burierIsAuto)
+    || (turnIsManual && playingTurn === bottomHandPosition)
   );
 
-  const canSelectPosition = (position: PlayerPosition) =>
+  // 手机布局统一在底部选牌；牌桌里的手牌只做展示（否则北家手牌会出现两份且都很大）
+  const canSelectPosition = (position: PlayerPosition) => !mobileLayout && (
     (buryingManual && burier === position)
-    || (turnIsManual && playingTurn === position);
+    || (turnIsManual && playingTurn === position)
+  );
 
   const buryFlat = isBurying
     ? groupCardsForDisplay(
@@ -1957,8 +1970,8 @@ function App() {
   const northBidBar = renderBiddingBar(PlayerPosition.North);
   const westBidBar = renderBiddingBar(PlayerPosition.West, true);
   const eastBidBar = renderBiddingBar(PlayerPosition.East, true);
-  // 北家出牌栏：放在北家手牌旁边（不再与南家共用底部那一行）；尺寸与南家一致
-  const northPlayBar = playingTurn === PlayerPosition.North
+  // 北家出牌栏：桌面下浮在牌桌上方；手机上统一用底部出牌栏，不再显示这个浮层
+  const northPlayBar = !mobileLayout && playingTurn === PlayerPosition.North
     ? renderPlayBar()
     : null;
 
@@ -1996,22 +2009,39 @@ function App() {
       {/* ---- 对局界面：发牌后才渲染（开始界面不显示等级面板 / 牌桌） ---- */}
       {started && (
         <>
-      {/* ---- 左上角：双方等级（打几 / 级牌） ---- */}
-      <LevelPanel
-        levels={levels}
-        laps={laps}
-        banker={banker}
-        bidState={bidState}
-        bottomTrump={bottomTrump}
-        trumpSuit={trumpSuit}
-        flipTrumpCard={flipTrumpCard}
-        shownEarlierDeclarations={shownEarlierDeclarations}
-        hiddenEarlierDeclarationCount={hiddenEarlierDeclarationCount}
-        onToggleFlipLog={() => setShowFlipLog(v => !v)}
-      />
+      {/* ---- 顶部状态信息：桌面两个角落面板；手机压缩成一行 ---- */}
+      {mobileLayout
+        ? (
+          <MobileStatusBar
+            levels={levels}
+            banker={banker}
+            trumpSuit={trumpSuit}
+            bottomTrump={bottomTrump}
+            playState={playState}
+            voids={voids}
+            throwBlocked={isPlaying && Boolean(playState?.trick.throwBlocked)}
+          />
+        )
+        : (
+          <>
+            {/* ---- 左上角：双方等级（打几 / 级牌） ---- */}
+            <LevelPanel
+              levels={levels}
+              laps={laps}
+              banker={banker}
+              bidState={bidState}
+              bottomTrump={bottomTrump}
+              trumpSuit={trumpSuit}
+              flipTrumpCard={flipTrumpCard}
+              shownEarlierDeclarations={shownEarlierDeclarations}
+              hiddenEarlierDeclarationCount={hiddenEarlierDeclarationCount}
+              onToggleFlipLog={() => setShowFlipLog(v => !v)}
+            />
 
-      {/* ---- 右上角：比分 / 断门（放在北家手牌右侧的空白处，避免压住手牌） ---- */}
-      <StatusPanel playState={playState} voids={voids} />
+            {/* ---- 右上角：比分 / 断门（放在北家手牌右侧的空白处，避免压住手牌） ---- */}
+            <StatusPanel playState={playState} voids={voids} />
+          </>
+        )}
 
       {/* ---- 顶部：北家 ---- */}
       <NorthStage
@@ -2033,6 +2063,7 @@ function App() {
           : undefined}
         bidBar={northBidBar}
         playBar={northPlayBar}
+        dense={mobileLayout}
       />
 
       {/* ---- 中部：西家 + 牌桌 + 东家 ---- */}
@@ -2064,9 +2095,10 @@ function App() {
             onToggleCard={canSelectPosition(PlayerPosition.West)
               ? toggleCard
               : undefined}
+            dense={mobileLayout}
           />
           </div>
-          {playingTurn === PlayerPosition.West && (
+          {!mobileLayout && playingTurn === PlayerPosition.West && (
             <div className="table__west-playbar">
               {renderPlayBar(true)}
             </div>
@@ -2123,6 +2155,7 @@ function App() {
             ? () => setInitialHandsOpen(true)
             : undefined}
           onNextRound={startNextRound}
+          dense={mobileLayout}
         />
 
         {/* 东家 */}
@@ -2150,10 +2183,11 @@ function App() {
             onToggleCard={canSelectPosition(PlayerPosition.East)
               ? toggleCard
               : undefined}
+            dense={mobileLayout}
           />
           {eastBidBar}
           </div>
-          {playingTurn === PlayerPosition.East && (
+          {!mobileLayout && playingTurn === PlayerPosition.East && (
             <div className="table__east-playbar">
               {renderPlayBar(true)}
             </div>
@@ -2185,6 +2219,7 @@ function App() {
           : null}
         requiredBottomCount={BOTTOM_COUNT}
         hand={handForDisplay}
+        handPosition={bottomHandPosition}
         trumpSuit={trumpSuit}
         levelRank={levelRank}
         canSelectHand={canSelectHand}
@@ -2192,12 +2227,14 @@ function App() {
         onToggleCard={toggleCard}
         buryingManual={buryingManual}
         bottomOriginIds={bottomOriginIds}
-        southMode={playerModes[PlayerPosition.South]}
-        onToggleMode={() => toggleMode(PlayerPosition.South)}
+        handMode={playerModes[bottomHandPosition]}
+        onToggleMode={() => toggleMode(bottomHandPosition)}
+        dense={mobileLayout}
       />
 
-      {/* 甩牌被拦：只告知出牌者「被拦了」，不透露是谁 / 哪些牌 / 对方持有什么 */}
-      {isPlaying && playState?.trick.throwBlocked && (
+      {/* 甩牌被拦：只告知出牌者「被拦了」，不透露是谁 / 哪些牌 / 对方持有什么；
+          手机布局把这个提示并入顶部状态条（见 MobileStatusBar） */}
+      {!mobileLayout && isPlaying && playState?.trick.throwBlocked && (
         <div className="throw-blocked">
           ⛔ 甩牌被拦了，已自动出小
         </div>
