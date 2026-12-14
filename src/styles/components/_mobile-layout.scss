@@ -80,9 +80,12 @@
   color: var(--trump-color, #fff);
 }
 
-.mobile-status__score {
+/* 闲家得分：颜色随分值渐变（与桌面 StatusPanel 同一套色标）。
+   必须写成「b.xxx」才压得过上面的 `.mobile-status__item b`（那条会把颜色刷成白色）。 */
+.mobile-status__item b.mobile-status__score {
   font-size: 15px;
   color: var(--score-color, #fff);
+  transition: color 0.3s;
 }
 
 .mobile-status__mode {

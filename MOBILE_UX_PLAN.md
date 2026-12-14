@@ -154,6 +154,9 @@ Android 触控目标建议 ≥ 48dp（≈44 CSS px），目前**所有可点元�
 - 北家手牌（牌桌上方，翻开可点时）选中改为**向下浮** `.opponent-hand__top-area .card--selected`
   （桌面 `translateY(8px)`；手机 `translateY(8px) scale(1.08)` + `transform-origin: top center`），
   向上浮会顶到状态条、贴出牌桌区上沿。实测 780×360：选中卡 top 30→38、计数 1；桌面 117→124。
+- 状态条「闲家得分」与桌面 `StatusPanel` 共用 `defendingScoreColor`（0=绿 → 40 黄绿 → 65 橙黄 →
+  80 橙红 → 越大越红）与 `transition: color 0.3s`。此前被 `.mobile-status__item b`（白色）压掉，
+  改写成 `.mobile-status__item b.mobile-status__score` 后生效：60 分 → `rgb(245, 206, 43)`。
 
 ### 4.5 菜单与弹窗（已完成 2026-12-13）
 
