@@ -1885,21 +1885,16 @@ function App() {
   const showBottomPlayBar = turnIsManual
     && (mobileLayout || playingTurn === PlayerPosition.South);
 
-  /** 手机布局：底部手牌显示「当前该操作的人」（北家出牌时不用去点上方的小牌） */
-  const bottomHandPosition = mobileLayout && buryingManual && burier !== null
-    ? burier
-    : mobileLayout && turnIsManual && playingTurn !== null
-      ? playingTurn
-      : PlayerPosition.South;
-  const handForDisplay = shownHands[bottomHandPosition];
+  /** 底部固定显示南家手牌（与桌面一致）；北家/东西家在自己的回合点牌桌内自己的手牌 */
+  const handForDisplay = shownHands.S;
 
   const canSelectHand = (
-    (isBurying && burier === bottomHandPosition && !burierIsAuto)
-    || (turnIsManual && playingTurn === bottomHandPosition)
+    (isBurying && burier === PlayerPosition.South && !burierIsAuto)
+    || (turnIsManual && playingTurn === PlayerPosition.South)
   );
 
-  // 手机布局统一在底部选牌；牌桌里的手牌只做展示（否则北家手牌会出现两份且都很大）
-  const canSelectPosition = (position: PlayerPosition) => !mobileLayout && (
+  // 牌桌上的手牌在自己的回合可点（桌面 / 手机一致）；南家同时可在底部选
+  const canSelectPosition = (position: PlayerPosition) => (
     (buryingManual && burier === position)
     || (turnIsManual && playingTurn === position)
   );
@@ -2021,10 +2016,10 @@ function App() {
             playState={playState}
             voids={voids}
             throwBlocked={isPlaying && Boolean(playState?.trick.throwBlocked)}
-            handPosition={bottomHandPosition}
-            handMode={playerModes[bottomHandPosition]}
+            handPosition={PlayerPosition.South}
+            handMode={playerModes[PlayerPosition.South]}
             handCount={handForDisplay.length}
-            onToggleHandMode={() => toggleMode(bottomHandPosition)}
+            onToggleHandMode={() => toggleMode(PlayerPosition.South)}
           />
         )
         : (
@@ -2225,7 +2220,7 @@ function App() {
           : null}
         requiredBottomCount={BOTTOM_COUNT}
         hand={handForDisplay}
-        handPosition={bottomHandPosition}
+        handPosition={PlayerPosition.South}
         trumpSuit={trumpSuit}
         levelRank={levelRank}
         canSelectHand={canSelectHand}
@@ -2233,8 +2228,8 @@ function App() {
         onToggleCard={toggleCard}
         buryingManual={buryingManual}
         bottomOriginIds={bottomOriginIds}
-        handMode={playerModes[bottomHandPosition]}
-        onToggleMode={() => toggleMode(bottomHandPosition)}
+        handMode={playerModes[PlayerPosition.South]}
+        onToggleMode={() => toggleMode(PlayerPosition.South)}
         dense={mobileLayout}
         handFitWidth={mobileLayout ? layoutMode.width - 20 : undefined}
       />
