@@ -42,6 +42,11 @@
   justify-content: center;
 }
 
+/* 北家手牌在牌桌上游：选中时向下浮（向上会顶到它上方的状态条/被裁掉） */
+.opponent-hand__top-area .card--selected {
+  transform: translateY(8px);
+}
+
 .opponent-hand__side-area {
   display: flex;
   align-items: flex-start;

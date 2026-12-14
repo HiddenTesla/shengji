@@ -151,6 +151,9 @@ Android 触控目标建议 ≥ 48dp（≈44 CSS px），目前**所有可点元�
 - 保留「选满后队列式换牌」（`enqueueSelection` 未改）。
 - 实测（914×411，导入 `fixtures/ai/001`）：`--hand-step: 30px`；点牌后 computed transform
   `matrix(1.08, 0, 0, 1.08, 0, -12)`、外层 z-index 300、选中计数 1，牌桌仍 153 无溢出。
+- 北家手牌（牌桌上方，翻开可点时）选中改为**向下浮** `.opponent-hand__top-area .card--selected`
+  （桌面 `translateY(8px)`；手机 `translateY(8px) scale(1.08)` + `transform-origin: top center`），
+  向上浮会顶到状态条、贴出牌桌区上沿。实测 780×360：选中卡 top 30→38、计数 1；桌面 117→124。
 
 ### 4.5 菜单与弹窗（已完成 2026-12-13）
 

@@ -467,6 +467,12 @@
   transform-origin: bottom center;
 }
 
+/* 北家手牌在上方，选中向下浮：向上会顶出牌桌区、贴住状态条 */
+.app--mobile .opponent-hand__top-area .card--selected {
+  transform: translateY(8px) scale(1.08);
+  transform-origin: top center;
+}
+
 /* ============================================================
    4.5 ☰ 抽屉菜单
    ============================================================ */
