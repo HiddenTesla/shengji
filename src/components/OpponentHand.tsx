@@ -13,7 +13,7 @@ import {
   type PlayerPosition,
   type Rank,
   type Suit,
-  type PlayerMode,
+  PlayerMode,
   POSITION_NAME_ZH,
 } from '../core/types.ts';
 import { type CardGroup, groupCardsForDisplay } from '../core/card.ts';
@@ -119,6 +119,9 @@ export default function OpponentHand({
   const groups = groupCardsForDisplay(cards, trumpSuit, levelRank);
   const isSelectable = onToggleCard !== undefined;
   const showCardsFaceUp = faceUp || isSelectable;
+  // 托管且未翻开：不画牌背（只要张数）。
+  // 手机布局下同时收起占位高度（桌面保留原占位，避免切换托管时牌桌高度跳动）。
+  const hideBacks = !showCardsFaceUp && playerMode === PlayerMode.Auto;
   /** 对子 / 拖拉机标记（东/西竖排与北家横排共用） */
   const marks = useMemo(
     () => handMarks(cards, trumpSuit, levelRank),
@@ -149,7 +152,13 @@ export default function OpponentHand({
   if (!isSide) {
     const width = maxShow * overlapH + cardW;
     return (
-      <div className="opponent-hand" data-player-hand={position} style={geometryStyle}>
+      <div
+        className={hideBacks
+          ? 'opponent-hand opponent-hand--auto-hidden'
+          : 'opponent-hand'}
+        data-player-hand={position}
+        style={geometryStyle}
+      >
         <LabelRow
           position={position}
           faceUp={showCardsFaceUp}
@@ -172,7 +181,7 @@ export default function OpponentHand({
               dense={dense}
               fitWidth={handFitWidth}
             />
-          ) : (
+          ) : hideBacks ? null : (
             <div
               className="opponent-hand__back-stack"
               style={cssVars({ '--stack-width': `${width}px` })}
@@ -206,12 +215,17 @@ export default function OpponentHand({
   // 固定高度 + 以外缘为锚点：显示/隐藏切换时按钮位置不变
   const sideAreaHeight = isSelectable
     ? revealHeight
-    : Math.max(backHeight, revealHeight);
+    : hideBacks && dense
+      ? 0
+      : Math.max(backHeight, revealHeight);
 
   return (
-    <div className={position === 'W'
-      ? 'opponent-hand opponent-hand--start'
-      : 'opponent-hand opponent-hand--end'}
+    <div className={[
+      position === 'W'
+        ? 'opponent-hand opponent-hand--start'
+        : 'opponent-hand opponent-hand--end',
+      hideBacks ? 'opponent-hand--auto-hidden' : '',
+    ].filter(Boolean).join(' ')}
       data-player-hand={position}
       style={geometryStyle}
     >
@@ -240,7 +254,7 @@ export default function OpponentHand({
             rowsPerCol={rowsPerCol}
             cardH={cardH}
           />
-        ) : (
+        ) : hideBacks ? null : (
           <div
             className="opponent-hand__back-stack opponent-hand__back-stack--vertical"
             style={cssVars({ '--stack-height': `${backHeight}px` })}

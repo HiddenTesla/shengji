@@ -372,6 +372,13 @@
   width: 100%;
 }
 
+/* 托管的北家：牌背收起后只剩浮层标签 + 张数；保留与标签同高的最小高度，
+   避免右上/左上的浮层标签压到牌桌顶部（西家张数） */
+.app--mobile .stage .opponent-hand--auto-hidden {
+  justify-content: center;
+  min-height: 34px;
+}
+
 .app--mobile .stage .opponent-hand > .label-row {
   left: 4px;
 }
@@ -412,6 +419,17 @@
 .app--mobile .opponent-hand__count {
   font-size: 11px;
   line-height: 12px;
+}
+
+/* 托管且隐藏牌背时，张数是这块区域唯一的信息：放大显示（带底色胶囊） */
+.app--mobile .opponent-hand--auto-hidden .opponent-hand__count {
+  padding: 2px 10px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
 }
 
 /* 东西家手牌的标签行（模式 / 显示）在手机上省掉，避免挤压牌桌 */
