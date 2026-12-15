@@ -448,6 +448,11 @@
 .app--mobile .table {
   padding: 0 4px;
   overflow-y: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .app--mobile .table__center {
@@ -536,8 +541,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 0 6px 2px;
+  gap: 1px;
+  padding: 0 6px;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.28));
 }
 
@@ -564,7 +569,7 @@
 
 .app--mobile .center-row--playbar {
   height: auto;
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 /* 报主栏：手机上压缩到 ~80px 高（按钮保持 44px） */
@@ -615,13 +620,22 @@
   font-size: 10px;
 }
 
-/* 手牌紧凑模式隐藏组标签（牌面本身已按门分组，省下 ~16px 给牌桌） */
-.app--mobile .player-hand--dense .player-hand__group-label {
-  display: none;
-}
-
+/* 手牌紧凑模式：保留各门标签与张数（与桌面端一致），缩小字号尽量省高度 */
 .app--mobile .player-hand--dense .player-hand__group {
   gap: 0;
+}
+
+.app--mobile .player-hand--dense .player-hand__group-label {
+  gap: 2px;
+  padding: 0 3px;
+  font-size: 10px;
+  line-height: 10px;
+}
+
+.app--mobile .player-hand--dense .player-hand__group-count {
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 10px;
 }
 
 /* ---- 手牌触控（4.4）：每张露出 30px（JS：DENSE_OVERLAP） ---------------- */
@@ -670,9 +684,14 @@
   transform-origin: bottom center;
 }
 
-/* 北家翻开的手牌：顶部预留 14px，选中牌可以向上浮（与南家方向一致，不再向下弹） */
+/* 北家翻开的手牌：顶部预留 12px，选中牌可以向上浮（与南家方向一致，不再向下弹） */
 .app--mobile .stage .opponent-hand--faceup {
-  padding-top: 14px;
+  padding-top: 12px;
+}
+
+/* 翻开后各门标签已带每组张数，总张数行可省掉（给牌桌让出高度） */
+.app--mobile .stage .opponent-hand--faceup .opponent-hand__count {
+  display: none;
 }
 
 /* 北家选中牌与底部手牌同样向上浮（缩放原点在顶部，避免放大后顶进状态条） */
