@@ -179,6 +179,28 @@ Android 触控目标建议 ≥ 48dp（≈44 CSS px），目前**所有可点元�
   footer sticky（347–401）、按钮 44、内容 scrollHeight 707/411；日志面板 914×411。
   桌面 1280×800 点击「游戏」仍弹出普通下拉。
 
+### 4.6 手牌拖选（已完成 2026-12-15）
+
+- `PlayerHand` 支持**滑动选择连续手牌**（南家底部手牌 + 北家翻开的手牌；东西家竖排未做）：
+  - 鼠标 / 触控笔：`pointerdown` 后移动超过 5px 即进入拖选；
+  - 触摸：**直接滑就是拖选**（`.player-hand { touch-action: none }`）；
+    仅当 `.hand-row` 真的横向溢出（埋底 33 张放不下，`.hand-row--bury .player-hand { touch-action: pan-x }`）
+    时长按 260ms 才接管（否则横向滑动还是滚动），进入后用非 passive 的 `touchmove` `preventDefault()` 阻止滚动；
+  - 指针位置 → 下标：`document.elementFromPoint` + `closest('[data-hand-card-id]')`（与点击命中一致），
+    滑出牌面则取最近一张的中心；
+  - 起点未选中 → 拖过的牌设为选中；起点已选中 → 拖过的牌取消（`.player-hand` 加
+    `-webkit-user-select / -webkit-touch-callout: none`，拖选期间 `contextmenu` 也 `preventDefault`）；
+  - 拖选结束后那一次 `click` 被吞掉（`suppressClickRef`），普通点击仍走 `toggleCard`。
+  > 首版把触摸写成「一律长按才拖选」，真机反馈「直接滑没反应」——因为多数场景手牌能放下、
+  > 不需要滚动，现在改为按「是否真的溢出」区分。
+- 选区规则抽成纯函数 `applyRangeSelection`（`src/utils/selection.ts`）：必出牌始终保留；
+  选中受张数上限约束（埋底 8 张 / 跟出 = 首出张数）；选满时跟出阶段沿用「队列式」挤掉最早选中的，
+  埋底阶段忽略超出的牌。
+- 实测（780×360，南家跟出 1 张）：CDP 真实 touch 序列（touchStart→3×touchMove→touchEnd）
+  直接滑即选中，未见 `pointercancel`；从已选牌往左拖 → 全部取消；单击 toggle 不受影响；
+  桌面 1280×800 鼠标拖选同样生效；`touch-action` 计算值为 `none`、`.hand-row` 未溢出。
+- 单测：`selection.test.ts` 新增 7 例（截断 / 队列滑动 / 必出牌 / 不修改入参等），共 167 例通过。
+
 ## 5. P2：牌面重做（1~2 天，可与 P1 并行）
 
 1. **花色改用内联 SVG path**：4 个 `viewBox 0 0 100 100` 的路径替换 `SuitSymbol` 的 `<text>`，

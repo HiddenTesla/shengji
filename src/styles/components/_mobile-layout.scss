@@ -460,6 +460,8 @@
 
 .app--mobile .hand-row--bury > .player-hand {
   margin: 0 auto;
+  /* 埋底溢出时仍需横向滚动：恢复 pan-x（此时长按 260ms 才进入拖选，见 PlayerHand） */
+  touch-action: pan-x;
 }
 
 /* 选中反馈：上浮 12px + 轻微放大。**不再抬高 z-index**——

@@ -28,3 +28,50 @@ export function enqueueSelection(
   next.add(index);
   return next;
 }
+
+/** 拖选一段连续手牌时的约束 */
+export interface RangeSelectOptions {
+  /** 必出牌：始终保留、不可取消 */
+  locked: ReadonlySet<number>;
+  /** 允许的选牌张数：埋底 = 底牌张数，跟出 = 首出张数；Infinity = 不限制（首出） */
+  limit: number;
+  /** 选满后是否按「队列式」挤掉最早选中的（跟出阶段用） */
+  queueOverflow: boolean;
+}
+
+/**
+ * 拖选一段连续的牌：把 `[from, to]` 区间设为选中（`select = true`）或取消。
+ * - 必出牌不可取消；
+ * - 选中时受 `limit` 限制：已满且 `queueOverflow` 为真 → 挤掉最早选中的（同点击的队列语义），
+ *   否则忽略超出的牌。
+ */
+export function applyRangeSelection(
+  selected: ReadonlySet<number>,
+  from: number,
+  to: number,
+  select: boolean,
+  options: RangeSelectOptions,
+): Set<number> {
+  const { locked, limit, queueOverflow } = options;
+  let next = new Set(selected);
+  for (const i of locked) next.add(i);
+  const lo = Math.min(from, to);
+  const hi = Math.max(from, to);
+  if (!select) {
+    for (let i = lo; i <= hi; i++) {
+      if (!locked.has(i)) next.delete(i);
+    }
+    return next;
+  }
+  for (let i = lo; i <= hi; i++) {
+    if (next.has(i)) continue;
+    if (next.size < limit) {
+      next.add(i);
+      continue;
+    }
+    if (!queueOverflow) continue;
+    const queued = enqueueSelection(next, i, limit, locked);
+    if (queued) next = queued;
+  }
+  return next;
+}

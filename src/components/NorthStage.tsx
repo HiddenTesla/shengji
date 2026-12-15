@@ -23,6 +23,8 @@ interface NorthStageProps {
   onToggleVisibility: () => void;
   onToggleMode: () => void;
   onToggleCard?: (index: number) => void;
+  /** 拖选一段连续的牌（触摸 / 鼠标滑动） */
+  onRangeSelect?: (from: number, to: number, select: boolean) => void;
   bidBar: ReactNode;
   playBar: ReactNode;
   /** 手机布局：手牌紧凑显示 */
@@ -42,6 +44,7 @@ export default function NorthStage({
   onToggleVisibility,
   onToggleMode,
   onToggleCard,
+  onRangeSelect,
   bidBar,
   playBar,
   dense = false,
@@ -63,6 +66,7 @@ export default function NorthStage({
           sourceCardIds={sourceCardIds}
           selectedIndices={selectedIndices}
           onToggleCard={onToggleCard}
+          onRangeSelect={onRangeSelect}
           dense={dense}
           handFitWidth={handFitWidth}
         />

@@ -19,7 +19,7 @@ import {
   teamOf,
 } from "./core/types.ts";
 import { groupCardsForDisplay } from "./core/card.ts";
-import { enqueueSelection } from "./utils/selection.ts";
+import { applyRangeSelection, enqueueSelection } from "./utils/selection.ts";
 import { createDecks, shuffleCards, dealCards, randomSeed, parseSeed, type Seed } from "./core/deck.ts";
 import {
   type Declaration,
@@ -596,6 +596,26 @@ function App() {
         }
         next.add(index);
       }
+      return next;
+    });
+  }
+
+  /** 拖选一段连续的牌：把 [from, to] 区间设为选中（select = true）/ 取消 */
+  function selectRange(from: number, to: number, select: boolean) {
+    setSelectedIndices(prev => {
+      const forced = currentForcedIndices();
+      const ps = playStateRef.current;
+      const limit = phase === GamePhase.Burying
+        ? BOTTOM_COUNT
+        : phase === GamePhase.Playing && ps && !ps.trick.complete && !isLeading(ps)
+          ? ps.trick.leadCount
+          : Number.POSITIVE_INFINITY;
+      const next = applyRangeSelection(prev, from, to, select, {
+        locked: forced,
+        limit,
+        queueOverflow: phase === GamePhase.Playing,
+      });
+      if (next.size === prev.size && [...next].every(i => prev.has(i))) return prev;
       return next;
     });
   }
@@ -2062,6 +2082,9 @@ function App() {
         onToggleCard={canSelectPosition(PlayerPosition.North)
           ? toggleCard
           : undefined}
+        onRangeSelect={canSelectPosition(PlayerPosition.North)
+          ? selectRange
+          : undefined}
         bidBar={northBidBar}
         playBar={northPlayBar}
         dense={mobileLayout}
@@ -2227,6 +2250,7 @@ function App() {
         canSelectHand={canSelectHand}
         selectedIndices={effectiveSelectedIndices}
         onToggleCard={toggleCard}
+        onRangeSelect={selectRange}
         buryingManual={buryingManual}
         bottomOriginIds={bottomOriginIds}
         handMode={playerModes[PlayerPosition.South]}

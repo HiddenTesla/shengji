@@ -14,6 +14,11 @@
   max-width: 100%;
   overflow: hidden;
   user-select: none;
+  /* 拖选时不要触发系统文本选择 / 长按菜单（Android WebView 尤其明显） */
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  /* 触摸：横向滑动即拖选（否则会被浏览器当成滚动手势，pointercancel 后选了也没反应） */
+  touch-action: none;
 }
 
 .player-hand--empty {

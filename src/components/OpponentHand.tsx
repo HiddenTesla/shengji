@@ -38,6 +38,8 @@ interface OpponentHandProps {
   onToggleMode: () => void;
   selectedIndices?: Set<number>;
   onToggleCard?: (index: number) => void;
+  /** 拖选一段连续的牌（仅北家横排手牌支持） */
+  onRangeSelect?: (from: number, to: number, select: boolean) => void;
   sourceCardIds?: Set<string>;
   /** 手机布局：牌面与步长缩小、东西家每列张数减少 */
   dense?: boolean;
@@ -89,6 +91,7 @@ export default function OpponentHand({
   onToggleMode,
   selectedIndices,
   onToggleCard,
+  onRangeSelect,
   sourceCardIds,
   dense = false,
   handFitWidth,
@@ -164,6 +167,7 @@ export default function OpponentHand({
               levelRank={levelRank}
               selectedIndices={selectedIndices}
               onToggleCard={onToggleCard}
+              onRangeSelect={onRangeSelect}
               sourceCardIds={sourceCardIds}
               dense={dense}
               fitWidth={handFitWidth}

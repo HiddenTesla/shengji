@@ -50,6 +50,8 @@ interface BottomAreaProps {
   canSelectHand: boolean;
   selectedIndices?: Set<number>;
   onToggleCard?: (index: number) => void;
+  /** 拖选一段连续的牌（触摸 / 鼠标滑动） */
+  onRangeSelect?: (from: number, to: number, select: boolean) => void;
   buryingManual: boolean;
   bottomOriginIds?: Set<string>;
 
@@ -88,6 +90,7 @@ export default function BottomArea({
   canSelectHand,
   selectedIndices,
   onToggleCard,
+  onRangeSelect,
   buryingManual,
   bottomOriginIds,
   handMode,
@@ -167,6 +170,7 @@ export default function BottomArea({
             levelRank={levelRank}
             selectedIndices={canSelectHand ? selectedIndices : undefined}
             onToggleCard={canSelectHand ? onToggleCard : undefined}
+            onRangeSelect={canSelectHand ? onRangeSelect : undefined}
             sourceCardIds={buryingManual && burier === Pos.South
               ? bottomOriginIds
               : undefined}
