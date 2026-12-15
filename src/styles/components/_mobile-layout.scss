@@ -578,51 +578,51 @@
   margin-top: 1px;
 }
 
-/* 报主栏：手机上压缩到 ~80px 高（按钮保持 44px） */
+/* 报主栏：手机上紧凑显示（按钮 34px，整体高度约 60px） */
 .app--mobile .bidding-bar {
-  gap: 4px;
-  padding: 4px 8px;
+  gap: 3px;
+  padding: 2px 6px;
   border-radius: 8px;
 }
 
 .app--mobile .bidding-bar__suit {
-  gap: 1px;
-  min-width: 44px;
-  padding: 2px 3px;
+  gap: 0;
+  min-width: 34px;
+  padding: 1px 2px;
 }
 
 .app--mobile .bidding-bar__suit-button {
-  width: 44px;
-  height: 44px;
-  font-size: 24px;
+  width: 34px;
+  height: 34px;
+  font-size: 19px;
 }
 
 .app--mobile .bidding-bar__count {
-  font-size: 12px;
+  font-size: 10px;
 }
 
 .app--mobile .bidding-bar__action {
-  min-width: 40px;
-  padding: 1px 5px;
+  min-width: 36px;
+  padding: 1px 4px;
   font-size: 10px;
 }
 
 .app--mobile .bidding-bar__joker-label {
-  font-size: 10px;
+  font-size: 9px;
 }
 
 .app--mobile .bidding-bar__joker-icon {
-  width: 26px;
-  height: 26px;
+  width: 21px;
+  height: 21px;
 }
 
 .app--mobile .bidding-bar__pass-group {
-  padding-left: 6px;
+  padding-left: 4px;
 }
 
 .app--mobile .bidding-bar__pass {
-  min-width: 40px;
-  padding: 1px 5px;
+  min-width: 36px;
+  padding: 1px 4px;
   font-size: 10px;
 }
 
@@ -1054,10 +1054,10 @@
   min-width: max-content;
 }
 
-/* 出牌栏：底部的固定大按钮条（去掉图标、压扁留白，按钮保持 44px） */
+/* 出牌栏：底部按钮条（去图标、压扁留白，按钮 34px） */
 .app--mobile .play-bar {
-  gap: 6px;
-  padding: 2px 8px;
+  gap: 4px;
+  padding: 1px 6px;
   border-radius: 8px;
 }
 
@@ -1070,41 +1070,45 @@
 }
 
 .app--mobile .play-bar__title {
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .app--mobile .play-bar__hint {
-  max-width: 190px;
+  max-width: 170px;
   overflow: hidden;
-  font-size: 10px;
+  font-size: 9px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .app--mobile .play-bar__beat {
-  max-width: 96px;
-  font-size: 10px;
-  line-height: 1.15;
+  max-width: 84px;
+  font-size: 9px;
+  line-height: 1.1;
 }
 
 .app--mobile .play-bar__count-value {
-  font-size: 16px;
+  font-size: 14px;
+}
+
+.app--mobile .play-bar__count-total {
+  font-size: 11px;
 }
 
 .app--mobile .play-bar__button {
-  min-height: 44px;
-  padding: 4px 12px;
-  font-size: 13px;
+  min-height: 34px;
+  padding: 2px 9px;
+  font-size: 12px;
 
   &--play {
-    padding: 4px 16px;
+    padding: 2px 13px;
   }
 }
 
-/* 埋底栏：与出牌栏同尺寸（去图标、单行提示、按钮 44px） */
+/* 埋底栏：与出牌栏同尺寸（去图标、单行提示、按钮 34px） */
 .app--mobile .bottom-cards {
-  gap: 6px;
-  padding: 2px 8px;
+  gap: 4px;
+  padding: 1px 6px;
   border-radius: 8px;
 }
 
@@ -1117,30 +1121,30 @@
 }
 
 .app--mobile .bottom-cards__title {
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .app--mobile .bottom-cards__hint {
-  max-width: 170px;
+  max-width: 160px;
   overflow: hidden;
-  font-size: 10px;
+  font-size: 9px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .app--mobile .bottom-cards__count-value {
-  font-size: 16px;
+  font-size: 14px;
 }
 
 .app--mobile .bottom-cards__points {
-  padding: 2px 6px;
-  font-size: 11px;
+  padding: 1px 5px;
+  font-size: 10px;
 }
 
 .app--mobile .bottom-cards__button {
-  min-height: 44px;
-  padding: 4px 12px;
-  font-size: 13px;
+  min-height: 34px;
+  padding: 2px 9px;
+  font-size: 12px;
 }
 
 /* 空手牌时不要把底部署得很高 */
