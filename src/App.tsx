@@ -142,12 +142,13 @@ function App() {
   const [declareStrategy, setDeclareStrategy] = useState<DeclareStrategyId>(
     DEFAULT_DECLARE_STRATEGY,
   );
-  const [playerModes, setPlayerModes] = useState<Record<PlayerPosition, PlayerMode>>({
+  const [playerModes, setPlayerModes] = useState<Record<PlayerPosition, PlayerMode>>(() => ({
     E: PlayerMode.Auto,
     S: PlayerMode.Manual,
     W: PlayerMode.Auto,
-    N: PlayerMode.Manual,
-  });
+    // 桌面：北家默认手动；手机：北家默认托管（不显示报主框 / 出牌框，把牌桌高度让给手牌）
+    N: mobileLayout ? PlayerMode.Auto : PlayerMode.Manual,
+  }));
   const [visibility, setVisibility] = useState<Record<PlayerPosition, boolean>>({
     E: false,
     S: true,
