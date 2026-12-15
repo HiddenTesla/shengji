@@ -58,6 +58,11 @@
   }
 }
 
+/* 触屏：开始按钮至少 44 真实 CSS px 高 */
+.app--touch .start-screen__button {
+  min-height: var(--tap-size, 44px);
+}
+
 .start-screen__hint {
   font-size: 13px;
   color: $text-on-dark-dim;

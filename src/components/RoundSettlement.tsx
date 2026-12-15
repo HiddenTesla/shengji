@@ -45,6 +45,8 @@ interface RoundSettlementProps {
   onViewInitialHands?: () => void;
   /** 点击「下一局」 */
   onNextRound: () => void;
+  /** 手机布局：紧凑结算（小尺寸底牌、按钮吸底常驻） */
+  dense?: boolean;
 }
 
 export default function RoundSettlement({
@@ -61,6 +63,7 @@ export default function RoundSettlement({
   onViewPlayLog,
   onViewInitialHands,
   onNextRound,
+  dense = false,
 }: RoundSettlementProps) {
   const total = defendingPoints + bankerPoints;
   const taken = bottom?.taken ?? false;
@@ -96,9 +99,12 @@ export default function RoundSettlement({
     : levelSettlement && levelSettlement.actualSteps > 0
       ? 'settlement__level-line settlement__level-line--green'
       : 'settlement__level-line';
+  // 底牌牌面：桌面 0.62，手机用更小的牌面（把高度留给升级明细与按钮）
+  const bottomCardScale = dense ? 0.4 : 0.62;
 
   return (
-    <div className="settlement">
+    <div className={dense ? 'settlement settlement--dense' : 'settlement'}>
+      <div className="settlement__body">
       {/* 标题 */}
       <div className="settlement__title">
         🏁 本局结束 · 共 {trickCount} 墩
@@ -174,7 +180,7 @@ export default function RoundSettlement({
       {/* 底牌牌面 */}
       <div className="settlement__cards">
         {bottomCards.map(c => (
-          <CardComponent key={c.id} card={c} small={true} scale={0.62} />
+          <CardComponent key={c.id} card={c} small={true} scale={bottomCardScale} />
         ))}
       </div>
 
@@ -225,6 +231,7 @@ export default function RoundSettlement({
           下一局打「{nextTeamName}队」的级牌（{nextLevelName}）
           ｜周目 南北 {formatLap(nextLaps[Team.NS])} · 东西 {formatLap(nextLaps[Team.EW])}
         </span>
+      </div>
       </div>
 
       {/* 操作按钮（同一行，每个按钮文字不换行） */}

@@ -14,6 +14,11 @@
   max-width: 100%;
   overflow: hidden;
   user-select: none;
+  /* 拖选时不要触发系统文本选择 / 长按菜单（Android WebView 尤其明显） */
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  /* 触摸：横向滑动即拖选（否则会被浏览器当成滚动手势，pointercancel 后选了也没反应） */
+  touch-action: none;
 }
 
 .player-hand--empty {
@@ -63,12 +68,35 @@
 .player-hand__cards {
   position: relative;
   width: var(--cards-width, 0);
-  height: 99.2px; /* 96 * 0.95 + 8 */
+  /* 96 * 0.95 + 8；手机紧凑模式通过 --hand-height 传更矮的值 */
+  height: var(--hand-height, 99.2px);
 }
 
 .player-hand__card {
   position: absolute;
-  left: calc(var(--card-index, 0) * 34px);
+  left: calc(var(--card-index, 0) * var(--hand-step, 34px));
   z-index: var(--card-index, 0);
   transition: transform 0.15s, filter 0.15s;
+}
+
+/* 手机紧凑模式：组标签与小牌面同一尺度 */
+.player-hand--dense {
+  gap: 6px;
+  padding: 0;
+
+  .player-hand__group {
+    gap: 1px;
+  }
+
+  .player-hand__group-label {
+    gap: 3px;
+    padding: 0 5px;
+    font-size: 11px;
+  }
+
+  .player-hand__group-count {
+    padding: 0 4px;
+    font-size: 10px;
+    line-height: 13px;
+  }
 }

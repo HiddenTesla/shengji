@@ -75,6 +75,8 @@ interface TableCenterProps {
   onViewPlayLog: () => void;
   onViewInitialHands?: () => void;
   onNextRound: () => void;
+  /** 手机布局：出牌区用更小的牌面 */
+  dense?: boolean;
 }
 
 export default function TableCenter({
@@ -122,6 +124,7 @@ export default function TableCenter({
   onViewPlayLog,
   onViewInitialHands,
   onNextRound,
+  dense = false,
 }: TableCenterProps) {
   /** 当前声明的性质：亮主 / 反主 / 自保（自己同花色单张 → 对子） */
   const declareAction = (() => {
@@ -136,6 +139,8 @@ export default function TableCenter({
     }
     return cur.strength === BidStrength.Pair ? "反主" : "亮主";
   })();
+  // 手机布局：发牌 / 叫主 / 炒底阶段北家报主栏浮在牌桌上，撤销行先不显示，避免叠在一起
+  const showActionRow = !dense || isPlaying || isRoundEnd || isBurying;
   return (
     <div className="table__center">
       {/* 报主泡泡：有人亮主 / 反主时在桌面中央弹一下（不占布局、不打断发牌） */}
@@ -271,6 +276,7 @@ export default function TableCenter({
           trumpSuit={trumpSuit}
           levelRank={levelRank}
           animatingCardIds={animatingCardIds}
+          dense={dense}
         />
       )}
 
@@ -290,6 +296,7 @@ export default function TableCenter({
           onViewPlayLog={onViewPlayLog}
           onViewInitialHands={onViewInitialHands}
           onNextRound={onNextRound}
+          dense={dense}
         />
       )}
 
@@ -312,35 +319,40 @@ export default function TableCenter({
       )}
 
       {/* 撤销 / 继续托管 / 查看底牌（查看底牌的按钮固定在这一行） */}
-      <div className="action-row">
-        <BottomReveal
-          originalCards={originalBottom}
-          buriedCards={buriedCards}
-          trumpSuit={trumpSuit}
-          levelRank={levelRank}
-          open={bottomRevealOpen}
-          showPrivilegeMark={!isRoundEnd}
-          onOpen={onOpenBottomReveal}
-          onClose={onCloseBottomReveal}
-        />
-        <button
-          className="undo-button"
-          onClick={onUndo}
-          disabled={!canUndo}
-          title={undoTitle}
-        >
-          ↩ 撤销{canUndo ? `（${undoSteps}）` : ""}
-        </button>
-        {autoPaused && (
+      {showActionRow && (
+        <div className="action-row">
+          <BottomReveal
+            originalCards={originalBottom}
+            buriedCards={buriedCards}
+            trumpSuit={trumpSuit}
+            levelRank={levelRank}
+            open={bottomRevealOpen}
+            showPrivilegeMark={!isRoundEnd}
+            compact={dense}
+            onOpen={onOpenBottomReveal}
+            onClose={onCloseBottomReveal}
+          />
           <button
-            className="resume-button"
-            onClick={onResumeAuto}
-            title="恢复托管：让 AI 继续自动埋底 / 出牌"
+            className="undo-button"
+            onClick={onUndo}
+            disabled={!canUndo}
+            title={undoTitle}
           >
-            ▶ 继续托管
+            ↩ {dense
+              ? `撤销${canUndo ? undoSteps : ""}`
+              : `撤销${canUndo ? `（${undoSteps}）` : ""}`}
           </button>
-        )}
-      </div>
+          {autoPaused && (
+            <button
+              className="resume-button"
+              onClick={onResumeAuto}
+              title="恢复托管：让 AI 继续自动埋底 / 出牌"
+            >
+              ▶ 继续托管
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

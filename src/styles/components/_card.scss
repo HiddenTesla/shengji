@@ -16,7 +16,10 @@
   }
 
   &--selected {
-    filter: drop-shadow(0 0 6px $color-gold);
+    filter:
+      drop-shadow(0 0 4px rgba(255, 215, 0, 0.95))
+      drop-shadow(0 0 10px rgba(255, 215, 0, 0.55))
+      drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45));
     transform: translateY(-8px);
   }
 }

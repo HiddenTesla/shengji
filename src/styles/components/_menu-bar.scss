@@ -54,12 +54,13 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
-/* 带子菜单的条目：hover / 键盘聚焦时在右侧展开子菜单 */
+/* 带子菜单的条目：hover / 键盘聚焦 / 点击展开（触屏）时在右侧展开子菜单 */
 .menu-bar__submenu-group {
   position: relative;
 
   &:hover,
-  &:focus-within {
+  &:focus-within,
+  &--open {
     > .menu-bar__item--parent {
       background: $color-menu-hover;
     }
@@ -68,6 +69,11 @@
       display: block;
     }
   }
+}
+
+/* 触屏：下拉项至少 44 真实 CSS px 高（--tap-size 已按 --ui-scale 换算） */
+.app--touch .menu-bar__item {
+  min-height: var(--tap-size, 44px);
 }
 
 .menu-bar__item--parent {

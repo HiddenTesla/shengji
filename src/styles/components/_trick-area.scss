@@ -157,7 +157,8 @@
 .play-slot__cards-outer {
   position: relative;
   width: var(--cards-outer-w, 168px);
-  height: 59.52px; /* 96 * 0.62：高度固定，缩牌时垂直居中，牌桌不会跳动 */
+  /* 96 * 0.62（桌面）/ 96 * 0.42（手机），由 JS 通过 --cards-outer-h 传入 */
+  height: var(--cards-outer-h, 59.52px);
   display: flex;
   align-items: center;
   justify-content: center;

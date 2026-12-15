@@ -452,6 +452,31 @@ export default function CardComponent({
           </text>
         </g>
       )}
+      {/* 选中标记：粗金框 + 半透明金色底（叠在牌面最上层，叠牌时也能一眼看出） */}
+      {selected && (
+        <g pointerEvents="none">
+          <rect
+            x={0}
+            y={0}
+            width={CARD_WIDTH}
+            height={CARD_HEIGHT}
+            rx={CARD_RADIUS}
+            ry={CARD_RADIUS}
+            fill="rgba(255, 215, 0, 0.16)"
+          />
+          <rect
+            x={3}
+            y={3}
+            width={CARD_WIDTH - 6}
+            height={CARD_HEIGHT - 6}
+            rx={CARD_RADIUS - 1}
+            ry={CARD_RADIUS - 1}
+            fill="none"
+            stroke="#ffd700"
+            strokeWidth={5}
+          />
+        </g>
+      )}
     </svg>
   );
 }

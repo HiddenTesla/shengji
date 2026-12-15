@@ -42,6 +42,8 @@
   justify-content: center;
 }
 
+/* 北家手牌在牌桌上游：选中上浮与原全局 .card--selected 一致（手机布局在 _mobile-layout.scss 另调） */
+
 .opponent-hand__side-area {
   display: flex;
   align-items: flex-start;
@@ -51,22 +53,22 @@
 .opponent-hand__back-stack {
   position: relative;
   width: var(--stack-width, 0);
-  height: 91.2px;
+  height: var(--back-height, 91.2px);
 
   &--vertical {
-    width: 73.45px;
+    width: var(--side-col-width, 73.45px);
     height: var(--stack-height, 0);
   }
 }
 
 .opponent-hand__back-card {
   position: absolute;
-  left: calc(var(--card-index, 0) * 26px);
+  left: calc(var(--card-index, 0) * var(--back-overlap, 26px));
   z-index: var(--card-index, 0);
 
   &--vertical {
     left: 0;
-    top: calc(var(--card-index, 0) * 22px);
+    top: calc(var(--card-index, 0) * var(--back-overlap-v, 22px));
   }
 }
 
@@ -147,13 +149,13 @@
 
 .side-columns__col {
   position: relative;
-  width: 67.45px;
+  width: var(--side-col-width, 67.45px);
   height: var(--col-height, 0);
 }
 
 .side-columns__card {
   position: absolute;
-  top: calc(var(--card-index, 0) * 42px);
+  top: calc(var(--card-index, 0) * var(--side-step, 42px));
   z-index: var(--card-index, 0);
   transition: transform 0.15s, filter 0.15s;
 }

@@ -40,6 +40,8 @@ interface PlayLogDialogProps {
   serialize: (format: 'json' | 'jsonc') => string;
   onExport: (format: 'json' | 'jsonc') => void;
   onClose: () => void;
+  /** 手机布局：记录里的牌面用更小尺寸 */
+  dense?: boolean;
 }
 
 /** 每墩得分颜色的渐变区间（绝对值）：5 分 = 绿，80 分及以上 = 红 */
@@ -146,6 +148,7 @@ export default function PlayLogDialog({
   serialize,
   onExport,
   onClose,
+  dense = false,
 }: PlayLogDialogProps) {
   const [format, setFormat] = useState<'json' | 'jsonc'>('json');
   /** 墩的显示顺序：默认倒序（最新一墩在最上面） */
@@ -190,8 +193,8 @@ export default function PlayLogDialog({
       if (winnerDropdownRef.current?.contains(event.target as Node)) return;
       setWinnerMenuOpen(false);
     };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [winnerMenuOpen]);
 
   // 每次打开都回到默认视图：对局中 = 图形记录，结算 = JSON 文本
@@ -587,7 +590,7 @@ export default function PlayLogDialog({
                                 card={decodeCardId(id)}
                                 faceUp={true}
                                 small={true}
-                                scale={0.52}
+                                scale={dense ? 0.4 : 0.52}
                               />
                             </span>
                           ))}

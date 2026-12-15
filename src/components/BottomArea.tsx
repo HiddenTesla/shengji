@@ -43,16 +43,24 @@ interface BottomAreaProps {
   requiredBottomCount: number;
 
   hand: Card[];
+  /** 底部正在展示哪一家手牌（手机布局 = 当前操作者；桌面 = 南家） */
+  handPosition: PlayerPosition;
   trumpSuit: Suit | null;
   levelRank: Rank;
   canSelectHand: boolean;
   selectedIndices?: Set<number>;
   onToggleCard?: (index: number) => void;
+  /** 拖选一段连续的牌（触摸 / 鼠标滑动） */
+  onRangeSelect?: (from: number, to: number, select: boolean) => void;
   buryingManual: boolean;
   bottomOriginIds?: Set<string>;
 
-  southMode: PlayerMode;
+  handMode: PlayerMode;
   onToggleMode: () => void;
+  /** 手机布局：手牌紧凑显示 */
+  dense?: boolean;
+  /** 手机布局的可用宽度（px），用于自动收紧手牌步长 */
+  handFitWidth?: number;
 }
 
 export default function BottomArea({
@@ -76,28 +84,32 @@ export default function BottomArea({
   southBidBar,
   requiredBottomCount,
   hand,
+  handPosition,
   trumpSuit,
   levelRank,
   canSelectHand,
   selectedIndices,
   onToggleCard,
+  onRangeSelect,
   buryingManual,
   bottomOriginIds,
-  southMode,
+  handMode,
   onToggleMode,
+  dense = false,
+  handFitWidth,
 }: BottomAreaProps) {
   return (
     <div className="bottom-area">
       <div className="bottom-header">
         <div className="bottom-header__left">
           <span className="bottom-title">
-            {isBurying && burier === Pos.South
+            {isBurying && burier === handPosition
               ? `${POSITION_NAME_ZH[burier]}家埋底`
-              : "南家（你）"}
+              : `${POSITION_NAME_ZH[handPosition]}家${handPosition === Pos.South ? "（你）" : ""}`}
           </span>
           <PlayerModeButton
-            position={Pos.South}
-            mode={southMode}
+            position={handPosition}
+            mode={handMode}
             onToggle={onToggleMode}
           />
         </div>
@@ -141,7 +153,10 @@ export default function BottomArea({
         )}
       </div>
 
-      <div className="hand-row" data-player-hand={Pos.South}>
+      <div
+        className={isBurying ? "hand-row hand-row--bury" : "hand-row"}
+        data-player-hand={handPosition}
+      >
         {isBurying && burierIsAuto ? (
           <div className="auto-bury">
             {autoPaused
@@ -155,9 +170,12 @@ export default function BottomArea({
             levelRank={levelRank}
             selectedIndices={canSelectHand ? selectedIndices : undefined}
             onToggleCard={canSelectHand ? onToggleCard : undefined}
+            onRangeSelect={canSelectHand ? onRangeSelect : undefined}
             sourceCardIds={buryingManual && burier === Pos.South
               ? bottomOriginIds
               : undefined}
+            dense={dense}
+            fitWidth={handFitWidth}
           />
         )}
       </div>

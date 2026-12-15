@@ -13,7 +13,7 @@ import {
   type PlayerPosition,
   type Rank,
   type Suit,
-  type PlayerMode,
+  PlayerMode,
   POSITION_NAME_ZH,
 } from '../core/types.ts';
 import { type CardGroup, groupCardsForDisplay } from '../core/card.ts';
@@ -38,14 +38,26 @@ interface OpponentHandProps {
   onToggleMode: () => void;
   selectedIndices?: Set<number>;
   onToggleCard?: (index: number) => void;
+  /** 拖选一段连续的牌（仅北家横排手牌支持） */
+  onRangeSelect?: (from: number, to: number, select: boolean) => void;
   sourceCardIds?: Set<string>;
+  /** 手机布局：牌面与步长缩小、东西家每列张数减少 */
+  dense?: boolean;
+  /** 手机布局的可用宽度（px），北家翻开时用于自动收紧手牌步长 */
+  handFitWidth?: number;
 }
 
 /** 牌背重叠偏移 */
 const OVERLAP_H = 26; // 水平（北/南）
 const OVERLAP_V = 22; // 垂直（东/西）
-const CARD_W = 71 * 0.95;
-const CARD_H = 96 * 0.95;
+
+/** 手机紧凑布局的几何 */
+const DENSE_OVERLAP_H = 14;
+const DENSE_OVERLAP_V = 8;
+const DENSE_CARD_SCALE = 0.6;
+const DENSE_SIDE_STEP_Y = 20;
+const DENSE_ROWS_PER_COL = 4;
+const DENSE_BACK_MAX_SHOW = 6;
 
 /** 横排牌背最多展示的张数（多出来的显示 +N） */
 const BACK_MAX_SHOW = 12;
@@ -79,15 +91,37 @@ export default function OpponentHand({
   onToggleMode,
   selectedIndices,
   onToggleCard,
+  onRangeSelect,
   sourceCardIds,
+  dense = false,
+  handFitWidth,
 }: OpponentHandProps) {
   const label = POSITION_NAME_ZH[position];
   const isSide = position === 'E' || position === 'W';
   const cardCount = cards.length;
-  const maxShow = Math.min(cardCount, BACK_MAX_SHOW);
+  // 手机紧凑几何：牌面、步长、每列张数一起缩
+  const overlapH = dense ? DENSE_OVERLAP_H : OVERLAP_H;
+  const overlapV = dense ? DENSE_OVERLAP_V : OVERLAP_V;
+  const cardScale = dense ? DENSE_CARD_SCALE : 0.95;
+  const cardW = 71 * cardScale;
+  const cardH = 96 * cardScale;
+  const sideStepY = dense ? DENSE_SIDE_STEP_Y : SIDE_STEP_Y;
+  const rowsPerCol = dense ? DENSE_ROWS_PER_COL : SIDE_ROWS_PER_COL;
+  const backMaxShow = dense ? DENSE_BACK_MAX_SHOW : BACK_MAX_SHOW;
+  const maxShow = Math.min(cardCount, backMaxShow);
+  const geometryStyle = cssVars({
+    '--back-overlap': `${overlapH}px`,
+    '--back-overlap-v': `${overlapV}px`,
+    '--side-step': `${sideStepY}px`,
+    '--side-col-width': `${cardW}px`,
+    '--back-height': `${cardH}px`,
+  });
   const groups = groupCardsForDisplay(cards, trumpSuit, levelRank);
   const isSelectable = onToggleCard !== undefined;
   const showCardsFaceUp = faceUp || isSelectable;
+  // 托管且未翻开：不画牌背（只要张数）。
+  // 手机布局下同时收起占位高度（桌面保留原占位，避免切换托管时牌桌高度跳动）。
+  const hideBacks = !showCardsFaceUp && playerMode === PlayerMode.Auto;
   /** 对子 / 拖拉机标记（东/西竖排与北家横排共用） */
   const marks = useMemo(
     () => handMarks(cards, trumpSuit, levelRank),
@@ -95,7 +129,7 @@ export default function OpponentHand({
   );
   if (cardCount === 0) {
     return (
-      <div className="opponent-hand" data-player-hand={position}>
+      <div className="opponent-hand" data-player-hand={position} style={geometryStyle}>
         <LabelRow
           position={position}
           faceUp={faceUp}
@@ -116,9 +150,17 @@ export default function OpponentHand({
 
   // ---- 横排（北家） ----
   if (!isSide) {
-    const width = maxShow * OVERLAP_H + CARD_W;
+    const width = maxShow * overlapH + cardW;
     return (
-      <div className="opponent-hand" data-player-hand={position}>
+      <div
+        className={[
+          'opponent-hand',
+          hideBacks ? 'opponent-hand--auto-hidden' : '',
+          showCardsFaceUp ? 'opponent-hand--faceup' : '',
+        ].filter(Boolean).join(' ')}
+        data-player-hand={position}
+        style={geometryStyle}
+      >
         <LabelRow
           position={position}
           faceUp={showCardsFaceUp}
@@ -136,9 +178,12 @@ export default function OpponentHand({
               levelRank={levelRank}
               selectedIndices={selectedIndices}
               onToggleCard={onToggleCard}
+              onRangeSelect={onRangeSelect}
               sourceCardIds={sourceCardIds}
+              dense={dense}
+              fitWidth={handFitWidth}
             />
-          ) : (
+          ) : hideBacks ? null : (
             <div
               className="opponent-hand__back-stack"
               style={cssVars({ '--stack-width': `${width}px` })}
@@ -153,6 +198,7 @@ export default function OpponentHand({
                     card={{ id: `h-${idx}`, suit: 'S' as any, rank: 2 as any }}
                     faceUp={false}
                     small={true}
+                    scale={dense ? cardScale : undefined}
                   />
                 </div>
               ))}
@@ -166,19 +212,24 @@ export default function OpponentHand({
   }
 
   // ---- 竖排（东/西） ----
-  const backHeight = maxShow * OVERLAP_V + CARD_H;
-  const revealHeight =
-    (Math.min(cardCount, SIDE_ROWS_PER_COL) - 1) * SIDE_STEP_Y + CARD_H;
+  const backHeight = maxShow * overlapV + cardH;
+  const revealHeight = (Math.min(cardCount, rowsPerCol) - 1) * sideStepY + cardH;
   // 固定高度 + 以外缘为锚点：显示/隐藏切换时按钮位置不变
   const sideAreaHeight = isSelectable
     ? revealHeight
-    : Math.max(backHeight, revealHeight);
+    : hideBacks && dense
+      ? 0
+      : Math.max(backHeight, revealHeight);
 
   return (
-    <div className={position === 'W'
-      ? 'opponent-hand opponent-hand--start'
-      : 'opponent-hand opponent-hand--end'}
+    <div className={[
+      position === 'W'
+        ? 'opponent-hand opponent-hand--start'
+        : 'opponent-hand opponent-hand--end',
+      hideBacks ? 'opponent-hand--auto-hidden' : '',
+    ].filter(Boolean).join(' ')}
       data-player-hand={position}
+      style={geometryStyle}
     >
       <LabelRow
         position={position}
@@ -199,8 +250,13 @@ export default function OpponentHand({
             selectedIndices={selectedIndices}
             onToggleCard={onToggleCard}
             sourceCardIds={sourceCardIds}
+            dense={dense}
+            cardScale={cardScale}
+            sideStepY={sideStepY}
+            rowsPerCol={rowsPerCol}
+            cardH={cardH}
           />
-        ) : (
+        ) : hideBacks ? null : (
           <div
             className="opponent-hand__back-stack opponent-hand__back-stack--vertical"
             style={cssVars({ '--stack-height': `${backHeight}px` })}
@@ -215,6 +271,7 @@ export default function OpponentHand({
                   card={{ id: `v-${idx}`, suit: 'S' as any, rank: 2 as any }}
                   faceUp={false}
                   small={true}
+                  scale={dense ? cardScale : undefined}
                 />
               </div>
             ))}
@@ -236,12 +293,22 @@ function SideGroupColumns({
   selectedIndices,
   onToggleCard,
   sourceCardIds,
+  dense,
+  cardScale,
+  sideStepY,
+  rowsPerCol,
+  cardH,
 }: {
   groups: CardGroup[];
   marks: Map<string, HandMark>;
   selectedIndices?: Set<number>;
   onToggleCard?: (index: number) => void;
   sourceCardIds?: Set<string>;
+  dense: boolean;
+  cardScale: number;
+  sideStepY: number;
+  rowsPerCol: number;
+  cardH: number;
 }) {
   if (groups.length === 0) return null;
 
@@ -252,9 +319,9 @@ function SideGroupColumns({
           .slice(0, groupIndex)
           .reduce((count, previous) => count + previous.cards.length, 0);
         const n = group.cards.length;
-        const colCount = Math.max(1, Math.ceil(n / SIDE_ROWS_PER_COL));
-        const rows = Math.min(n, SIDE_ROWS_PER_COL);
-        const height = (rows - 1) * SIDE_STEP_Y + CARD_H;
+        const colCount = Math.max(1, Math.ceil(n / rowsPerCol));
+        const rows = Math.min(n, rowsPerCol);
+        const height = (rows - 1) * sideStepY + cardH;
 
         return (
           <div
@@ -271,9 +338,9 @@ function SideGroupColumns({
                   style={cssVars({ '--col-height': `${height}px` })}
                 >
                   {group.cards
-                    .slice(ci * SIDE_ROWS_PER_COL, (ci + 1) * SIDE_ROWS_PER_COL)
+                    .slice(ci * rowsPerCol, (ci + 1) * rowsPerCol)
                     .map((card, i) => {
-                      const cardIndex = groupStart + ci * SIDE_ROWS_PER_COL + i;
+                      const cardIndex = groupStart + ci * rowsPerCol + i;
                       const selected = selectedIndices?.has(cardIndex) ?? false;
                       const mark = marks.get(card.id);
                       return (
@@ -287,6 +354,7 @@ function SideGroupColumns({
                             card={card}
                             faceUp={true}
                             small={true}
+                            scale={dense ? cardScale : undefined}
                             inlineSuit={true}
                             badge={sourceCardIds?.has(card.id) ? '底' : undefined}
                             badgePosition="top-right"

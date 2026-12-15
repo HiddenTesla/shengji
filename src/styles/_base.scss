@@ -17,6 +17,18 @@ html {
   font-size: 16px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  /* 移动端：禁止系统「字体大小 / 字体增强」把文字单独放大（会撑破固定布局） */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* 触屏：去掉点击高亮与双击缩放延迟，禁止下拉回弹 */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  /* 安全区（需 index.html 的 viewport-fit=cover）：useUiScale 会读这四个值扣掉可用尺寸 */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   /* 顶部菜单栏高度：随窗口高度自适应（窗口越矮越紧凑，但不会小于 36px） */
   /* 兜底值；`.app` 里会用 --app-height（缩放前的设计高度）覆盖它 */
   --menu-bar-height: clamp(36px, 5.5vh, 56px);
@@ -26,6 +38,8 @@ html {
 
 body {
   min-height: 100vh;
+  /* Android 上地址栏 / 手势条会改变可视高度，dvh 更准确（不支持时用上面的 vh） */
+  min-height: 100dvh;
   background-color: #1a5c2a;
   color: #fff;
   overflow: hidden;
@@ -33,7 +47,10 @@ body {
 
 #root {
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
+  /* 让 .app 排在安全区内（useUiScale 会从视口尺寸里扣掉同样的 inset） */
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 
 /* 卡牌：禁止拖拽框选（避免手牌上拖动时选中牌面文字） */

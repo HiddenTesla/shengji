@@ -1,0 +1,1744 @@
+// ============================================================
+// 手机布局（MOBILE_UX_PLAN.md 4.2 纵向三段式）
+// 只在 .app--mobile 下生效：顶部状态条 / 中部牌桌 / 底部手牌 + 大按钮条。
+// 桌面布局完全不受影响。
+// ============================================================
+
+@use '../tokens' as *;
+
+/* ---- 根布局：status（含 ☰）/ north / table / bottom ---- */
+.app--mobile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "status"
+    "north"
+    "table"
+    "bottom";
+
+  /* ☰ 叠在状态条最左侧，与游戏信息同一行（省掉原来 36px 的菜单栏） */
+  > .menu-bar {
+    z-index: 2;
+    grid-area: status;
+    align-self: start;
+    justify-self: start;
+    width: 44px;
+    height: 30px;
+    padding: 0;
+    background: transparent;
+    border-bottom: none;
+  }
+
+  /* 抽屉打开时提升整个菜单栏的层叠层级，让遮罩与抽屉盖住手牌 / 牌桌；
+     关闭时仍为 z-index 2，不会盖住全屏弹窗（.dialog-overlay 100） */
+  > .menu-bar--drawer-open {
+    z-index: 400;
+  }
+
+  > .mobile-status {
+    grid-area: status;
+  }
+
+  > .stage {
+    grid-area: north;
+  }
+
+  > .table {
+    grid-area: table;
+  }
+
+  > .bottom-area {
+    grid-area: bottom;
+  }
+
+  /* 开始界面占满 ☰ 以下的全部区域 */
+  > .start-screen {
+    grid-area: 1 / 1 / 5 / 2;
+  }
+}
+
+/* ---- 顶部状态条 ----
+   常驻一行：主花色 / 本局级牌 / 闲家得分 +「详情」折叠按钮；
+   其余信息（双方等级与周目 / 庄家 / 庄家逃分 / 报主记录 / 断门 / 托管切换）
+   收进状态条下方的浮层面板（.mobile-status__panel，不占布局高度）。 */
+.mobile-status {
+  position: relative;
+  min-width: 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+  user-select: none;
+}
+
+.mobile-status__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  /* 左侧 48px 留给 ☰（菜单栏与状态条同一行） */
+  padding: 2px 8px 2px 48px;
+  overflow-x: auto;
+  white-space: nowrap;
+  background: rgba(0, 0, 0, 0.34);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.mobile-status__item b {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.mobile-status__item--trump b {
+  font-size: 15px;
+  color: var(--trump-color, #fff);
+}
+
+/* 闲家得分：颜色随分值渐变（与桌面 StatusPanel 同一套色标）。
+   必须写成「b.xxx」才压得过上面的 `.mobile-status__item b`（那条会把颜色刷成白色）。 */
+.mobile-status__item b.mobile-status__score {
+  font-size: 15px;
+  color: var(--score-color, #fff);
+  transition: color 0.3s;
+}
+
+/* 甩牌被拦：并在状态条里（红药丸），不浮在牌桌上方 */
+.mobile-status__alert {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: rgba(198, 40, 40, 0.92);
+}
+
+.mobile-status__toggle {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+
+  &--open {
+    color: $color-gold;
+    border-color: rgba(255, 215, 0, 0.55);
+    background: rgba(255, 215, 0, 0.16);
+  }
+}
+
+.mobile-status__panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  /* 高于牌桌右上角动作栏（20）/ 方位浮标（30），低于弹窗遮罩（100） */
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: calc(var(--app-height, 100dvh) - 32px);
+  padding: 8px 12px 10px;
+  overflow-y: auto;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.75);
+  white-space: normal;
+  background: rgba(12, 30, 18, 0.97);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
+}
+
+.mobile-status__section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+
+  & + & {
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+  }
+}
+
+.mobile-status__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+
+  &--current {
+    font-weight: 700;
+  }
+
+  &--previous {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.55);
+  }
+}
+
+.mobile-status__label {
+  min-width: 52px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.mobile-status__value {
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.95);
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-status__level {
+  color: rgba(255, 255, 255, 0.9);
+
+  &--current {
+    color: $color-gold;
+  }
+}
+
+.mobile-status__banker {
+  color: rgba(255, 255, 255, 0.45);
+
+  &--set {
+    color: $color-green-bright;
+  }
+}
+
+.mobile-status__badge {
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 17px;
+  color: rgba(255, 255, 255, 0.7);
+  border: none;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+
+  &--current {
+    font-size: 11px;
+    color: $color-gold;
+    background: rgba(255, 215, 0, 0.2);
+  }
+
+  &--flip {
+    color: #90caf9;
+    cursor: pointer;
+    background: rgba(144, 202, 249, 0.15);
+  }
+}
+
+.mobile-status__trump-suit {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--trump-color, rgba(255, 255, 255, 0.5));
+
+  &--text {
+    font-size: 13px;
+  }
+}
+
+.mobile-status__undecided {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.mobile-status__bid-player {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.mobile-status__bid-history {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  min-width: 0;
+}
+
+.mobile-status__bid-entry {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.mobile-status__bid-sep {
+  margin-right: 2px;
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.mobile-status__bid-suit {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--trump-color, rgba(255, 255, 255, 0.5));
+
+  &--text {
+    font-size: 12px;
+  }
+}
+
+.mobile-status__bid-count {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.mobile-status__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.mobile-status__mode,
+.mobile-status__voids {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.mobile-voids {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.mobile-voids__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mobile-voids__seat {
+  min-width: 48px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.mobile-voids__door {
+  font-weight: 700;
+  color: var(--void-color, #fff);
+}
+
+.mobile-voids__none {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* ---- 北家区域：只留手牌，紧凑标签 ---- */
+.app--mobile .stage {
+  padding: 0;
+  min-height: 0;
+}
+
+.app--mobile .stage__line {
+  gap: 0;
+  width: 100%;
+}
+
+/* 北家报主栏：不再浮在牌桌上，改为手牌下方的占位行（发牌/叫主阶段牌桌本来就是空的） */
+.app--mobile .stage__under {
+  position: static;
+  transform: none;
+  margin-top: 2px;
+}
+
+/* 「托管已暂停」浮层：手机上改为动作栏里的「▶ 继续托管」按钮，不再叠在牌桌上 */
+.app--mobile .phase-hint--floating {
+  display: none;
+}
+
+/* 阶段提示（发牌/叫主）压成一行，装进变矮的牌桌 */
+.app--mobile .table__center .phase-hint {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 北家：标签放到屏幕左侧，不再压在牌面上 */
+.app--mobile .stage .opponent-hand {
+  width: 100%;
+}
+
+/* 托管的北家：牌背收起后只剩浮层标签 + 张数；保留与标签同高的最小高度，
+   避免右上/左上的浮层标签压到牌桌顶部（西家张数） */
+.app--mobile .stage .opponent-hand--auto-hidden {
+  justify-content: center;
+  min-height: 34px;
+}
+
+.app--mobile .stage .opponent-hand > .label-row {
+  left: 4px;
+}
+
+.app--mobile .opponent-hand {
+  position: relative;
+  gap: 1px;
+}
+
+/* 方位 / 模式 / 显示切换：改为手牌左上角的浮层，不占布局高度（牌桌需要 ~150px） */
+.app--mobile .opponent-hand > .label-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.app--mobile .opponent-hand__top-area {
+  height: auto;
+}
+
+.app--mobile .label-row {
+  gap: 4px;
+}
+
+.app--mobile .label-row__name {
+  font-size: 12px;
+}
+
+.app--mobile .label-row__toggle {
+  padding: 1px 6px;
+  font-size: 11px;
+}
+
+.app--mobile .opponent-hand__count {
+  font-size: 11px;
+  line-height: 12px;
+}
+
+/* 托管且隐藏牌背时，张数是这块区域唯一的信息：放大显示（带底色胶囊） */
+.app--mobile .opponent-hand--auto-hidden .opponent-hand__count {
+  padding: 2px 10px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+/* 东西家手牌的标签行（模式 / 显示）在手机上省掉，避免挤压牌桌 */
+.app--mobile .table__west .label-row,
+.app--mobile .table__east .label-row {
+  display: none;
+}
+
+/* 隐藏装饰性标题，把高度留给牌桌 */
+.app--mobile .game-title,
+.app--mobile .game-subtitle {
+  display: none;
+}
+
+/* ---- 中部牌桌 ---- */
+.app--mobile .table {
+  padding: 0 4px;
+  overflow-y: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.app--mobile .table__center {
+  gap: 2px;
+}
+
+.app--mobile .side-line--below-bid {
+  margin-top: 0;
+}
+
+.app--mobile .trick-area {
+  gap: 0;
+  padding: 1px 4px;
+  border-radius: 8px;
+}
+
+.app--mobile .trick-area__center {
+  width: 72px;
+  height: var(--center-h, 44px);
+  gap: 0;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+/* 手机上不放「显示上轮」回看（桌面功能），牌桌高度留给对局 */
+.app--mobile .trick-area__last-check {
+  display: none;
+}
+
+.app--mobile .play-slot {
+  gap: 0;
+}
+
+.app--mobile .play-slot__label {
+  font-size: 9px;
+  line-height: 9px;
+}
+
+/* 撤销 / 查看底牌 / 继续托管：放到牌桌右上角的空角落（浮层，不占牌桌高度） */
+.app--mobile .action-row {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 20;
+  gap: 4px;
+  margin: 0;
+}
+
+.app--mobile .bottom-reveal__trigger {
+  position: static;
+  padding: 3px 8px;
+  font-size: 11px;
+  transform: none;
+}
+
+.app--mobile .undo-button {
+  width: auto;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.app--mobile .resume-button {
+  position: static;
+  height: auto;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.app--mobile .play-slot__voids {
+  margin-left: 2px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 11px;
+}
+
+.app--mobile .play-slot__divider {
+  height: 26px;
+}
+
+.app--mobile .phase-hint {
+  font-size: 12px;
+}
+
+/* ---- 底部：手牌 + 大按钮条 ---- */
+.app--mobile .bottom-area {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 6px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.28));
+}
+
+/* 标题 / 模式按钮 / 张数：已移到顶部状态条（手牌变宽时不再被浮层压住） */
+.app--mobile .bottom-header {
+  display: none;
+}
+
+.app--mobile .bottom-title,
+.app--mobile .bottom-count {
+  font-size: 12px;
+}
+
+/* 手牌在最上，所有控制栏（埋底 / 报主 / 出牌）统一在手牌下方：
+   选中的牌向上浮时不会压到面板，拇指也更容易够到按钮 */
+.app--mobile .center-row {
+  order: 4;
+  margin: 0;
+}
+
+.app--mobile .hand-row {
+  order: 3;
+}
+
+.app--mobile .center-row--playbar {
+  height: auto;
+  margin-top: 1px;
+}
+
+/* 报主栏：手机上紧凑显示（按钮 34px，整体高度约 60px） */
+.app--mobile .bidding-bar {
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 8px;
+}
+
+.app--mobile .bidding-bar__suit {
+  gap: 0;
+  min-width: 34px;
+  padding: 1px 2px;
+}
+
+.app--mobile .bidding-bar__suit-button {
+  width: 34px;
+  height: 34px;
+  font-size: 19px;
+}
+
+.app--mobile .bidding-bar__count {
+  font-size: 10px;
+}
+
+.app--mobile .bidding-bar__action {
+  min-width: 36px;
+  padding: 1px 4px;
+  font-size: 10px;
+}
+
+.app--mobile .bidding-bar__joker-label {
+  font-size: 9px;
+}
+
+.app--mobile .bidding-bar__joker-icon {
+  width: 21px;
+  height: 21px;
+}
+
+.app--mobile .bidding-bar__pass-group {
+  padding-left: 4px;
+}
+
+.app--mobile .bidding-bar__pass {
+  min-width: 36px;
+  padding: 1px 4px;
+  font-size: 10px;
+}
+
+/* 手牌紧凑模式：保留各门标签与张数（与桌面端一致），缩小字号尽量省高度 */
+.app--mobile .player-hand--dense .player-hand__group {
+  gap: 0;
+}
+
+.app--mobile .player-hand--dense .player-hand__group-label {
+  gap: 2px;
+  padding: 0 3px;
+  font-size: 10px;
+  line-height: 10px;
+}
+
+.app--mobile .player-hand--dense .player-hand__group-count {
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 10px;
+}
+
+/* ---- 手牌触控（4.4）：每张露出 30px（JS：DENSE_OVERLAP） ---------------- */
+.app--mobile .hand-row {
+  position: relative;
+  z-index: 2;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+/* 手牌本身的横向溢出交给 .hand-row，紧凑模式不再自己裁切 */
+.app--mobile .hand-row .player-hand {
+  max-width: none;
+  overflow: visible;
+}
+
+/* 埋底（33 张）时一行放不下：横向滑动，组内卡片不会被裁。
+   padding-top + 负 margin：给「选中牌上浮 12px + 放大」留出空间，
+   否则 overflow-y:hidden 会把牌的上沿裁掉（看起来像被牌桌的深色区域挡住）。 */
+.app--mobile .hand-row--bury {
+  justify-content: flex-start;
+  /* 负 margin 抵消 padding，视觉高度与原来一致；多出的 16px 只用于容纳上浮的牌 */
+  padding-top: 16px;
+  margin-top: -16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.app--mobile .hand-row--bury::-webkit-scrollbar {
+  display: none;
+}
+
+.app--mobile .hand-row--bury > .player-hand {
+  margin: 0 auto;
+  /* 埋底溢出时仍需横向滚动：恢复 pan-x（此时长按 260ms 才进入拖选，见 PlayerHand） */
+  touch-action: pan-x;
+}
+
+/* 选中反馈：上浮 12px + 轻微放大。**不再抬高 z-index**——
+   否则选中的牌会盖住右侧相邻牌的「露出条」，导致下一张点不到（埋底时最明显）。
+   保持原有层叠顺序：右侧的牌仍在上层，选中牌只靠上浮的金色描边做反馈。 */
+.app--mobile .card--selected {
+  transform: translateY(-12px) scale(1.08);
+  transform-origin: bottom center;
+}
+
+/* 北家翻开的手牌：顶部预留 12px，选中牌可以向上浮（与南家方向一致，不再向下弹） */
+.app--mobile .stage .opponent-hand--faceup {
+  padding-top: 12px;
+}
+
+/* 翻开后各门标签已带每组张数，总张数行可省掉（给牌桌让出高度） */
+.app--mobile .stage .opponent-hand--faceup .opponent-hand__count {
+  display: none;
+}
+
+/* 北家选中牌与底部手牌同样向上浮（缩放原点在顶部，避免放大后顶进状态条） */
+.app--mobile .opponent-hand__top-area .card--selected {
+  transform: translateY(-12px) scale(1.08);
+  transform-origin: top center;
+}
+
+/* ============================================================
+   4.5 ☰ 抽屉菜单
+   ============================================================ */
+.menu-bar--mobile {
+  gap: 0;
+}
+
+.menu-bar--mobile .menu-bar__title {
+  display: none;
+}
+
+.mobile-menu__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 30px;
+  font-size: 18px;
+  line-height: 1;
+  color: #fff;
+  cursor: pointer;
+  border: none;
+  border-radius: 4px;
+  /* 与状态条同色：状态条横向滚动时文字不会从 ☰ 下面透出来 */
+  background: rgba(0, 0, 0, 0.34);
+
+  &:active {
+    background: rgba(255, 255, 255, 0.16);
+  }
+}
+
+.mobile-menu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.mobile-menu {
+  display: flex;
+  flex-direction: column;
+  width: min(360px, 86vw);
+  height: 100%;
+  background: #1c2b1d;
+  border-left: 1px solid rgba(255, 215, 0, 0.35);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.5);
+  animation: mobileMenuIn 0.18s ease-out;
+}
+
+@keyframes mobileMenuIn {
+  from {
+    transform: translateX(100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+.mobile-menu__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 4px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.mobile-menu__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.mobile-menu__close {
+  width: 44px;
+  height: 44px;
+  font-size: 17px;
+  color: #fff;
+  cursor: pointer;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.mobile-menu__scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 16px;
+}
+
+.mobile-menu__group {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mobile-menu__group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 50px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+
+  &:active {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+.mobile-menu__group--open > .mobile-menu__group-head {
+  color: $color-gold;
+}
+
+.mobile-menu__arrow {
+  flex-shrink: 0;
+  width: 14px;
+  font-size: 11px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.mobile-menu__group-body {
+  padding-bottom: 4px;
+  background: rgba(0, 0, 0, 0.14);
+
+  > .mobile-menu__item {
+    padding-left: 26px;
+  }
+}
+
+.mobile-menu__subgroup {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.mobile-menu__subgroup-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px 0 24px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.88);
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+
+  &:active {
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+.mobile-menu__subgroup--open > .mobile-menu__subgroup-head {
+  color: $color-gold;
+}
+
+.mobile-menu__subgroup-value {
+  margin-left: auto;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.mobile-menu__subgroup-body {
+  padding: 0 0 4px 12px;
+  background: rgba(0, 0, 0, 0.12);
+
+  > .mobile-menu__item {
+    padding-left: 30px;
+  }
+
+  > .mobile-menu__chips {
+    padding: 4px 12px 6px 24px;
+  }
+}
+
+.mobile-menu__item {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 15px;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: transparent;
+
+  &:active {
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  &:disabled {
+    opacity: 0.38;
+    cursor: default;
+  }
+
+  &--checked {
+    font-weight: 700;
+    color: $color-gold;
+  }
+}
+
+.mobile-menu__check {
+  width: 16px;
+  flex-shrink: 0;
+  color: $color-gold;
+}
+
+.mobile-menu__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 16px 10px;
+}
+
+.mobile-menu__chip-label {
+  min-width: 84px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.mobile-menu__chip {
+  min-width: 44px;
+  height: 40px;
+  padding: 0 10px;
+  font-size: 14px;
+  color: #fff;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+
+  &--active {
+    font-weight: 700;
+    color: $color-gold;
+    background: rgba(255, 215, 0, 0.16);
+    border-color: rgba(255, 215, 0, 0.6);
+  }
+}
+
+/* ============================================================
+   4.5 弹窗：全屏 sheet（移动端元素整体紧凑）
+   ============================================================ */
+.app--mobile .dialog-overlay {
+  align-items: stretch;
+  padding: 0;
+}
+
+.app--mobile .dialog {
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 10px 12px 8px;
+  overflow-y: auto;
+  border: none;
+  border-radius: 0;
+}
+
+.app--mobile .dialog__title {
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+
+.app--mobile .dialog__desc {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.app--mobile .dialog__content {
+  margin-top: 8px;
+}
+
+.app--mobile .dialog__footer {
+  position: sticky;
+  bottom: 0;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 0 2px;
+  background: linear-gradient(transparent, $panel-bg-dark 40%);
+}
+
+/* 覆盖 .app--touch .dialog__button 的 44px 最小高度 */
+.app--mobile .dialog__button {
+  min-height: 34px;
+  padding: 5px 14px;
+  font-size: 12px;
+
+  &--confirm {
+    padding: 5px 16px;
+  }
+}
+
+/* 断门弹层内容 */
+.app--mobile .mobile-voids {
+  gap: 4px;
+  font-size: 12px;
+}
+
+/* 规则 / 选项（新的一局、重新发牌、自定义规则、查看种子） */
+.app--mobile .rules-dialog__caption {
+  margin-bottom: 4px;
+  font-size: 11px;
+
+  &--spaced {
+    margin-top: 8px;
+  }
+}
+
+.app--mobile .rules-dialog__list {
+  gap: 8px;
+
+  &--options {
+    gap: 6px;
+  }
+}
+
+.app--mobile .rules-dialog__item-head {
+  gap: 6px;
+  font-size: 12px;
+}
+
+.app--mobile .rules-dialog__value {
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.app--mobile .rules-dialog__desc {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.app--mobile .seed-dialog {
+  gap: 6px;
+}
+
+.app--mobile .seed-dialog__value {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.app--mobile .seed-dialog__copy {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.app--mobile .option-row {
+  gap: 6px;
+  font-size: 12px;
+
+  &--indent {
+    margin-left: 20px;
+  }
+}
+
+.app--mobile .option-select {
+  min-width: 54px;
+  padding: 2px 5px;
+  font-size: 12px;
+}
+
+.app--mobile .option-radio {
+  gap: 6px;
+  font-size: 12px;
+}
+
+.app--mobile .option-radio__control {
+  width: 13px;
+  height: 13px;
+}
+
+.app--mobile .option-radio__value {
+  font-size: 10px;
+}
+
+.app--mobile .option-checkbox {
+  width: 14px;
+  height: 14px;
+}
+
+.app--mobile .option-input {
+  width: calc(100% - 20px);
+  margin-left: 20px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
+.app--mobile .option-format {
+  margin-left: 20px;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.app--mobile .option-hint {
+  font-size: 10px;
+
+  &--indent {
+    margin-left: 20px;
+    line-height: 1.35;
+  }
+}
+
+/* 出牌记录 / 完整日志 / 导出·导入局面：整屏且紧凑 */
+.app--mobile .log-overlay {
+  padding: 0;
+}
+
+.app--mobile .log-panel {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 8px 10px 6px;
+  border: none;
+  border-radius: 0;
+}
+
+.app--mobile .log-panel__header {
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.app--mobile .log-panel__title {
+  font-size: 15px;
+}
+
+.app--mobile .log-panel__count {
+  font-size: 10px;
+}
+
+.app--mobile .log-panel__close {
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+}
+
+.app--mobile .log-list {
+  gap: 6px;
+}
+
+.app--mobile .log-filters {
+  gap: 4px 6px;
+  margin-bottom: 6px;
+  padding: 5px;
+}
+
+.app--mobile .log-filters__control {
+  gap: 4px;
+  font-size: 10px;
+
+  select {
+    max-width: 92px;
+    padding: 3px 5px;
+  }
+}
+
+.app--mobile .log-filters__mode {
+  font-size: 10px;
+}
+
+.app--mobile .log-filters__dropdown-trigger {
+  min-width: 76px;
+  max-width: 110px;
+  padding: 3px 5px;
+  font-size: 10px;
+}
+
+.app--mobile .log-filters__dropdown-menu {
+  min-width: 110px;
+  padding: 3px;
+}
+
+.app--mobile .log-filters__menu-item {
+  padding: 4px 6px;
+  font-size: 11px;
+
+  input {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+.app--mobile .log-list__empty {
+  padding: 16px 0;
+  font-size: 12px;
+}
+
+.app--mobile .log-trick {
+  padding: 5px 6px;
+  border-radius: 6px;
+}
+
+.app--mobile .log-trick__header {
+  gap: 6px;
+  font-size: 11px;
+}
+
+.app--mobile .log-trick__points-sign {
+  font-size: 15px;
+}
+
+.app--mobile .log-trick__score {
+  font-size: 10px;
+}
+
+.app--mobile .log-play {
+  gap: 6px;
+  min-height: 40px;
+  margin-top: 4px;
+}
+
+.app--mobile .log-play__player {
+  width: 28px;
+  font-size: 11px;
+}
+
+.app--mobile .log-play__cards {
+  gap: 2px;
+}
+
+.app--mobile .log-play__shape,
+.app--mobile .log-play__points,
+.app--mobile .log-play__throw {
+  font-size: 10px;
+}
+
+.app--mobile .log-text {
+  padding: 8px 10px;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.app--mobile .log-panel__footer {
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.app--mobile .log-panel__chip {
+  padding: 4px 9px;
+  font-size: 11px;
+}
+
+.app--mobile .log-panel__button {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.app--mobile .state-import__hint {
+  margin-bottom: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.app--mobile .state-import__text {
+  min-height: 160px;
+}
+
+.app--mobile .state-import__error {
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.app--mobile .state-export__comment {
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 11px;
+
+  input {
+    padding: 4px 6px;
+  }
+}
+
+.app--mobile .state-export__newline {
+  gap: 4px;
+  margin-bottom: 6px;
+  font-size: 10px;
+}
+
+/* 底牌弹窗：整屏，元素紧凑 */
+.app--mobile .bottom-reveal {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  gap: 8px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 0;
+}
+
+.app--mobile .bottom-reveal__header,
+.app--mobile .bottom-reveal__section-header {
+  gap: 8px;
+}
+
+.app--mobile .bottom-reveal__title {
+  font-size: 14px;
+}
+
+.app--mobile .bottom-reveal__points {
+  padding: 1px 7px;
+  font-size: 11px;
+}
+
+.app--mobile .bottom-reveal__close {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.app--mobile .bottom-reveal__section {
+  gap: 5px;
+}
+
+.app--mobile .bottom-reveal__cards {
+  gap: 6px;
+}
+
+/* 四家初始手牌：行内横向滑动，元素紧凑 */
+.app--mobile .initial-hands {
+  gap: 4px;
+  max-height: none;
+  overflow: visible;
+}
+
+.app--mobile .initial-hands__bar {
+  gap: 4px;
+  padding-bottom: 4px;
+}
+
+.app--mobile .initial-hands__bar-label,
+.app--mobile .initial-hands__hint {
+  font-size: 10px;
+}
+
+.app--mobile .initial-hands__toggle {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.app--mobile .initial-hands__row {
+  gap: 6px;
+  padding: 3px 5px;
+  border-radius: 6px;
+}
+
+.app--mobile .initial-hands__who {
+  width: 42px;
+  gap: 0;
+}
+
+.app--mobile .initial-hands__seat {
+  font-size: 12px;
+}
+
+.app--mobile .initial-hands__count {
+  font-size: 9px;
+}
+
+.app--mobile .initial-hands__groups {
+  flex-wrap: nowrap;
+  gap: 2px 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.app--mobile .initial-hands__group {
+  gap: 2px;
+}
+
+.app--mobile .initial-hands__group-label,
+.app--mobile .initial-hands__group-count {
+  font-size: 10px;
+}
+
+.app--mobile .initial-hands__cards {
+  gap: 0;
+}
+
+.app--mobile .initial-hands__card--bottom {
+  box-shadow:
+    0 0 0 1.5px $color-gold,
+    0 0 5px rgba(255, 215, 0, 0.4);
+}
+
+/* 记牌器：整体缩小（行宽超出时可横向滑动） */
+.app--mobile .tracker {
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.app--mobile .tracker__row {
+  gap: 3px;
+  min-width: max-content;
+}
+
+.app--mobile .tracker__perspective {
+  gap: 4px;
+  margin-bottom: 4px;
+  padding-bottom: 5px;
+}
+
+.app--mobile .tracker__perspective-label,
+.app--mobile .tracker__perspective-hint {
+  font-size: 10px;
+}
+
+.app--mobile .tracker-seat {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.app--mobile .tracker__suit {
+  flex-basis: 26px;
+}
+
+.app--mobile .tracker__suit-symbol {
+  font-size: 15px;
+}
+
+.app--mobile .tracker__group-label {
+  font-size: 9px;
+}
+
+.app--mobile .tracker__trump {
+  padding: 0 2px;
+  font-size: 8px;
+  line-height: 10px;
+}
+
+.app--mobile .tracker__suit-count {
+  font-size: 8px;
+}
+
+.app--mobile .tracker-cell {
+  flex-basis: 36px;
+  gap: 0;
+  padding: 2px 0;
+}
+
+.app--mobile .tracker-cell__rank {
+  font-size: 11px;
+}
+
+.app--mobile .tracker-cell__suit {
+  font-size: 9px;
+}
+
+.app--mobile .tracker-cell__remain {
+  font-size: 11px;
+}
+
+.app--mobile .tracker-cell__played {
+  font-size: 8px;
+}
+
+/* 出牌栏：底部按钮条（去图标、压扁留白，按钮 34px） */
+.app--mobile .play-bar {
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 8px;
+}
+
+.app--mobile .play-bar__icon {
+  display: none;
+}
+
+.app--mobile .play-bar__info {
+  min-width: 0;
+}
+
+.app--mobile .play-bar__title {
+  font-size: 11px;
+}
+
+.app--mobile .play-bar__hint {
+  max-width: 170px;
+  overflow: hidden;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app--mobile .play-bar__beat {
+  max-width: 84px;
+  font-size: 9px;
+  line-height: 1.1;
+}
+
+.app--mobile .play-bar__count-value {
+  font-size: 14px;
+}
+
+.app--mobile .play-bar__count-total {
+  font-size: 11px;
+}
+
+.app--mobile .play-bar__button {
+  min-height: 34px;
+  padding: 2px 9px;
+  font-size: 12px;
+
+  &--play {
+    padding: 2px 13px;
+  }
+}
+
+/* 埋底栏：与出牌栏同尺寸（去图标、单行提示、按钮 34px） */
+.app--mobile .bottom-cards {
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 8px;
+}
+
+.app--mobile .bottom-cards__icon {
+  display: none;
+}
+
+.app--mobile .bottom-cards__info {
+  min-width: 0;
+}
+
+.app--mobile .bottom-cards__title {
+  font-size: 11px;
+}
+
+.app--mobile .bottom-cards__hint {
+  max-width: 160px;
+  overflow: hidden;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app--mobile .bottom-cards__count-value {
+  font-size: 14px;
+}
+
+.app--mobile .bottom-cards__points {
+  padding: 1px 5px;
+  font-size: 10px;
+}
+
+.app--mobile .bottom-cards__button {
+  min-height: 34px;
+  padding: 2px 9px;
+  font-size: 12px;
+}
+
+/* 空手牌时不要把底部署得很高 */
+.app--mobile .player-hand--empty {
+  min-height: 58px;
+  font-size: 12px;
+}
+
+.app--mobile .opponent-hand__empty,
+.app--mobile .opponent-hand__empty--side {
+  height: 58px;
+  font-size: 12px;
+}
+
+/* 结算：占满牌桌高度，内容紧凑两列排版（小牌面），按钮吸底常驻（无需下滚） */
+.app--mobile .table--round-end {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.app--mobile .table--round-end .table__center {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.app--mobile .settlement {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 6px 10px;
+  gap: 4px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.app--mobile .settlement__body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  grid-template-areas:
+    "title title"
+    "scores level"
+    "bottom level"
+    "cards level"
+    "winner level"
+    "footer footer";
+  align-content: start;
+  gap: 3px 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.app--mobile .settlement__title {
+  grid-area: title;
+  /* 右上角浮层按钮（查看底牌 / 撤销）留在这一行右侧的空位 */
+  padding-right: 112px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.app--mobile .settlement__scores {
+  grid-area: scores;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.app--mobile .settlement__bottom-row {
+  grid-area: bottom;
+  gap: 2px 8px;
+}
+
+.app--mobile .settlement__cards {
+  grid-area: cards;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.app--mobile .settlement__winner {
+  grid-area: winner;
+}
+
+.app--mobile .settlement__level {
+  grid-area: level;
+  gap: 2px;
+}
+
+.app--mobile .settlement__footer {
+  grid-area: footer;
+}
+
+.app--mobile .settlement__divider {
+  display: none;
+}
+
+.app--mobile .settlement__label {
+  font-size: 11px;
+}
+
+.app--mobile .settlement__value {
+  font-size: 16px;
+}
+
+.app--mobile .settlement__note {
+  font-size: 10px;
+}
+
+.app--mobile .settlement__total {
+  font-size: 11px;
+}
+
+.app--mobile .settlement__bottom-title {
+  font-size: 11px;
+}
+
+.app--mobile .settlement__bottom-meta {
+  font-size: 10px;
+}
+
+.app--mobile .settlement__pill {
+  padding: 1px 8px;
+  font-size: 11px;
+}
+
+.app--mobile .settlement__winner {
+  font-size: 10px;
+}
+
+.app--mobile .settlement__level-title {
+  font-size: 11px;
+}
+
+.app--mobile .settlement__level-line {
+  font-size: 13px;
+}
+
+.app--mobile .settlement__level-detail {
+  font-size: 11px;
+}
+
+.app--mobile .settlement__level-next {
+  font-size: 10px;
+}
+
+.app--mobile .settlement__footer-text {
+  font-size: 10px;
+}
+
+.app--mobile .settlement__actions {
+  flex-shrink: 0;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.app--mobile .settlement__button {
+  min-height: 44px;
+  padding: 4px 12px;
+  font-size: 12px;
+}
