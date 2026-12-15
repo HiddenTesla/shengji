@@ -88,7 +88,7 @@ function MenuItem({ onClick, checked, disabled, children }: {
   );
 }
 
-/** 手机抽屉里的条目（48px 高，无子菜单） */
+/** 手机抽屉里的条目（48px 高） */
 function MobileItem({ onClick, checked, disabled, children }: {
   onClick: () => void;
   checked?: boolean;
@@ -114,6 +114,70 @@ function MobileItem({ onClick, checked, disabled, children }: {
       )}
       {children}
     </button>
+  );
+}
+
+/** 手机抽屉：一级分类（点击展开 / 收起） */
+function MobileGroup({ label, open, onToggle, children }: {
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className={open
+      ? "mobile-menu__group mobile-menu__group--open"
+      : "mobile-menu__group"}
+    >
+      <button
+        type="button"
+        className="mobile-menu__group-head"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <span>{label}</span>
+        <span className="mobile-menu__arrow">{open ? "▾" : "▸"}</span>
+      </button>
+      {open && (
+        <div className="mobile-menu__group-body">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 手机抽屉：二级子菜单（如「选项 → 游戏速度 ▸」） */
+function MobileSubgroup({ label, value, open, onToggle, children }: {
+  label: string;
+  value?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className={open
+      ? "mobile-menu__subgroup mobile-menu__subgroup--open"
+      : "mobile-menu__subgroup"}
+    >
+      <button
+        type="button"
+        className="mobile-menu__subgroup-head"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <span>{label}</span>
+        {value !== undefined && (
+          <span className="mobile-menu__subgroup-value">{value}</span>
+        )}
+        <span className="mobile-menu__arrow">{open ? "▾" : "▸"}</span>
+      </button>
+      {open && (
+        <div className="mobile-menu__subgroup-body">
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -148,8 +212,10 @@ export default function MenuBar({
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   /** 当前展开的子菜单：触屏没有 hover，必须点击才能展开 */
   const [openSubmenu, setOpenSubmenu] = useState<SubmenuKey | null>(null);
-  /** 手机抽屉菜单 */
+  /** 手机抽屉菜单：展开的一级分类 / 二级子菜单 */
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerSection, setDrawerSection] = useState<MenuKey | null>(null);
+  const [drawerSubmenu, setDrawerSubmenu] = useState<SubmenuKey | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   // 手机抽屉：Esc 关闭
@@ -201,17 +267,36 @@ export default function MenuBar({
     setDrawerOpen(false);
     action();
   };
+  const toggleDrawerSection = (section: MenuKey) => {
+    setDrawerSection(prev => (prev === section ? null : section));
+    setDrawerSubmenu(null);
+  };
+  const toggleDrawerSubmenu = (key: SubmenuKey) => {
+    setDrawerSubmenu(prev => (prev === key ? null : key));
+  };
+  const currentDeclareStrategy = DECLARE_STRATEGIES.find(
+    strategy => strategy.id === declareStrategy,
+  );
 
-  // ---- 手机：☰ + 侧滑抽屉（所有条目平铺，无 hover 子菜单） ----
+  // ---- 手机：☰ + 侧滑抽屉（与桌面一致的分级菜单：一级分类 → 二级子菜单 → 具体选项） ----
   if (mobile) {
     return (
-      <div ref={rootRef} className="menu-bar menu-bar--mobile">
+      <div
+        ref={rootRef}
+        className={drawerOpen
+          ? "menu-bar menu-bar--mobile menu-bar--drawer-open"
+          : "menu-bar menu-bar--mobile"}
+      >
         <button
           type="button"
           className="mobile-menu__toggle"
           aria-label="菜单"
           aria-haspopup="dialog"
-          onClick={() => setDrawerOpen(true)}
+          onClick={() => {
+            setDrawerSection(null);
+            setDrawerSubmenu(null);
+            setDrawerOpen(true);
+          }}
         >
           ☰
         </button>
@@ -244,113 +329,152 @@ export default function MenuBar({
               </div>
 
               <div className="mobile-menu__scroll">
-                <div className="mobile-menu__section">游戏</div>
-                <MobileItem onClick={() => closeDrawerThen(onNewGame)}>
-                  新的一局…
-                </MobileItem>
-                <MobileItem
-                  disabled={!hasActiveRound}
-                  onClick={() => closeDrawerThen(onRedeal)}
+                <MobileGroup
+                  label="游戏"
+                  open={drawerSection === "game"}
+                  onToggle={() => toggleDrawerSection("game")}
                 >
-                  重新发牌…
-                </MobileItem>
-                <MobileItem
-                  disabled={!hasActiveRound}
-                  onClick={() => closeDrawerThen(onExportState)}
-                >
-                  导出局面…
-                </MobileItem>
-                <MobileItem onClick={() => closeDrawerThen(onImportState)}>
-                  导入局面…
-                </MobileItem>
-
-                <div className="mobile-menu__section">查看</div>
-                <MobileItem
-                  disabled={!hasActiveRound}
-                  onClick={() => closeDrawerThen(onViewPlayLog)}
-                >
-                  出牌记录…{showPrivilegeMarks && <PrivilegeMark level={1} />}
-                </MobileItem>
-                <MobileItem
-                  disabled={!hasActiveRound}
-                  onClick={() => closeDrawerThen(onViewTracker)}
-                >
-                  记牌器…{showPrivilegeMarks && <PrivilegeMark level={1} />}
-                </MobileItem>
-                <MobileItem
-                  disabled={!hasActiveRound || !hasInitialHands}
-                  onClick={() => closeDrawerThen(onViewInitialHands)}
-                >
-                  初始手牌…{showPrivilegeMarks && <PrivilegeMark level={2} />}
-                </MobileItem>
-                <MobileItem
-                  disabled={!hasActiveRound || !hasBottomCards}
-                  onClick={() => closeDrawerThen(onViewBottomCards)}
-                >
-                  查看底牌…{showPrivilegeMarks && <PrivilegeMark level={2} />}
-                </MobileItem>
-                <MobileItem
-                  disabled={!hasActiveRound}
-                  onClick={() => closeDrawerThen(onViewSeed)}
-                >
-                  查看种子…
-                </MobileItem>
-                <MobileItem onClick={() => closeDrawerThen(onViewRules)}>
-                  自定义规则…
-                </MobileItem>
-
-                <div className="mobile-menu__section">选项</div>
-                <div className="mobile-menu__chips">
-                  <span className="mobile-menu__chip-label">游戏速度</span>
-                  {SPEED_LEVELS.map(level => (
-                    <button
-                      key={level}
-                      type="button"
-                      className={gameSpeed === level
-                        ? "mobile-menu__chip mobile-menu__chip--active"
-                        : "mobile-menu__chip"}
-                      onClick={() => closeDrawerThen(() => onChangeSpeed(level))}
-                    >
-                      {level}
-                    </button>
-                  ))}
-                </div>
-                {onChangeRightClick && (
-                  <div className="mobile-menu__chips">
-                    <span className="mobile-menu__chip-label">增强鼠标右键</span>
-                    <button
-                      type="button"
-                      className={rightClickConfirm
-                        ? "mobile-menu__chip mobile-menu__chip--active"
-                        : "mobile-menu__chip"}
-                      onClick={() => closeDrawerThen(() => onChangeRightClick(true))}
-                    >
-                      开启
-                    </button>
-                    <button
-                      type="button"
-                      className={!rightClickConfirm
-                        ? "mobile-menu__chip mobile-menu__chip--active"
-                        : "mobile-menu__chip"}
-                      onClick={() => closeDrawerThen(() => onChangeRightClick(false))}
-                    >
-                      关闭
-                    </button>
-                  </div>
-                )}
-
-                <div className="mobile-menu__section">AI</div>
-                {DECLARE_STRATEGIES.map(strategy => (
-                  <MobileItem
-                    key={strategy.id}
-                    checked={declareStrategy === strategy.id}
-                    onClick={() => closeDrawerThen(() => onChangeDeclareStrategy(strategy.id))}
-                  >
-                    <span title={strategy.description}>
-                      {strategy.name}
-                    </span>
+                  <MobileItem onClick={() => closeDrawerThen(onNewGame)}>
+                    新的一局…
                   </MobileItem>
-                ))}
+                  <MobileItem
+                    disabled={!hasActiveRound}
+                    onClick={() => closeDrawerThen(onRedeal)}
+                  >
+                    重新发牌…
+                  </MobileItem>
+                  <MobileItem
+                    disabled={!hasActiveRound}
+                    onClick={() => closeDrawerThen(onExportState)}
+                  >
+                    导出局面…
+                  </MobileItem>
+                  <MobileItem onClick={() => closeDrawerThen(onImportState)}>
+                    导入局面…
+                  </MobileItem>
+                </MobileGroup>
+
+                <MobileGroup
+                  label="查看"
+                  open={drawerSection === "view"}
+                  onToggle={() => toggleDrawerSection("view")}
+                >
+                  <MobileItem
+                    disabled={!hasActiveRound}
+                    onClick={() => closeDrawerThen(onViewPlayLog)}
+                  >
+                    出牌记录…{showPrivilegeMarks && <PrivilegeMark level={1} />}
+                  </MobileItem>
+                  <MobileItem
+                    disabled={!hasActiveRound}
+                    onClick={() => closeDrawerThen(onViewTracker)}
+                  >
+                    记牌器…{showPrivilegeMarks && <PrivilegeMark level={1} />}
+                  </MobileItem>
+                  <MobileItem
+                    disabled={!hasActiveRound || !hasInitialHands}
+                    onClick={() => closeDrawerThen(onViewInitialHands)}
+                  >
+                    初始手牌…{showPrivilegeMarks && <PrivilegeMark level={2} />}
+                  </MobileItem>
+                  <MobileItem
+                    disabled={!hasActiveRound || !hasBottomCards}
+                    onClick={() => closeDrawerThen(onViewBottomCards)}
+                  >
+                    查看底牌…{showPrivilegeMarks && <PrivilegeMark level={2} />}
+                  </MobileItem>
+                  <MobileItem
+                    disabled={!hasActiveRound}
+                    onClick={() => closeDrawerThen(onViewSeed)}
+                  >
+                    查看种子…
+                  </MobileItem>
+                  <MobileItem onClick={() => closeDrawerThen(onViewRules)}>
+                    自定义规则…
+                  </MobileItem>
+                </MobileGroup>
+
+                <MobileGroup
+                  label="选项"
+                  open={drawerSection === "options"}
+                  onToggle={() => toggleDrawerSection("options")}
+                >
+                  {onChangeRightClick && (
+                    <MobileSubgroup
+                      label="增强鼠标右键"
+                      value={rightClickConfirm ? "开启" : "关闭"}
+                      open={drawerSubmenu === "rightclick"}
+                      onToggle={() => toggleDrawerSubmenu("rightclick")}
+                    >
+                      <div className="mobile-menu__chips">
+                        <button
+                          type="button"
+                          className={rightClickConfirm
+                            ? "mobile-menu__chip mobile-menu__chip--active"
+                            : "mobile-menu__chip"}
+                          onClick={() => closeDrawerThen(() => onChangeRightClick(true))}
+                        >
+                          开启
+                        </button>
+                        <button
+                          type="button"
+                          className={!rightClickConfirm
+                            ? "mobile-menu__chip mobile-menu__chip--active"
+                            : "mobile-menu__chip"}
+                          onClick={() => closeDrawerThen(() => onChangeRightClick(false))}
+                        >
+                          关闭
+                        </button>
+                      </div>
+                    </MobileSubgroup>
+                  )}
+                  <MobileSubgroup
+                    label="游戏速度"
+                    value={String(gameSpeed)}
+                    open={drawerSubmenu === "speed"}
+                    onToggle={() => toggleDrawerSubmenu("speed")}
+                  >
+                    <div className="mobile-menu__chips">
+                      {SPEED_LEVELS.map(level => (
+                        <button
+                          key={level}
+                          type="button"
+                          className={gameSpeed === level
+                            ? "mobile-menu__chip mobile-menu__chip--active"
+                            : "mobile-menu__chip"}
+                          onClick={() => closeDrawerThen(() => onChangeSpeed(level))}
+                        >
+                          {level}
+                        </button>
+                      ))}
+                    </div>
+                  </MobileSubgroup>
+                </MobileGroup>
+
+                <MobileGroup
+                  label="AI"
+                  open={drawerSection === "ai"}
+                  onToggle={() => toggleDrawerSection("ai")}
+                >
+                  <MobileSubgroup
+                    label="报主策略"
+                    value={currentDeclareStrategy?.name ?? declareStrategy}
+                    open={drawerSubmenu === "declare"}
+                    onToggle={() => toggleDrawerSubmenu("declare")}
+                  >
+                    {DECLARE_STRATEGIES.map(strategy => (
+                      <MobileItem
+                        key={strategy.id}
+                        checked={declareStrategy === strategy.id}
+                        onClick={() => closeDrawerThen(() => onChangeDeclareStrategy(strategy.id))}
+                      >
+                        <span title={strategy.description}>
+                          {strategy.name}
+                        </span>
+                      </MobileItem>
+                    ))}
+                  </MobileSubgroup>
+                </MobileGroup>
               </div>
             </div>
           </div>

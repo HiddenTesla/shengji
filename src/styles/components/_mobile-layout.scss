@@ -30,6 +30,12 @@
     border-bottom: none;
   }
 
+  /* 抽屉打开时提升整个菜单栏的层叠层级，让遮罩与抽屉盖住手牌 / 牌桌；
+     关闭时仍为 z-index 2，不会盖住全屏弹窗（.dialog-overlay 100） */
+  > .menu-bar--drawer-open {
+    z-index: 400;
+  }
+
   > .mobile-status {
     grid-area: status;
   }
@@ -792,11 +798,95 @@
   padding-bottom: 16px;
 }
 
-.mobile-menu__section {
-  padding: 12px 16px 4px;
+.mobile-menu__group {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mobile-menu__group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 50px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+
+  &:active {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+.mobile-menu__group--open > .mobile-menu__group-head {
+  color: $color-gold;
+}
+
+.mobile-menu__arrow {
+  flex-shrink: 0;
+  width: 14px;
   font-size: 11px;
-  letter-spacing: 0.12em;
+  text-align: center;
   color: rgba(255, 255, 255, 0.45);
+}
+
+.mobile-menu__group-body {
+  padding-bottom: 4px;
+  background: rgba(0, 0, 0, 0.14);
+
+  > .mobile-menu__item {
+    padding-left: 26px;
+  }
+}
+
+.mobile-menu__subgroup {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.mobile-menu__subgroup-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px 0 24px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.88);
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+
+  &:active {
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+.mobile-menu__subgroup--open > .mobile-menu__subgroup-head {
+  color: $color-gold;
+}
+
+.mobile-menu__subgroup-value {
+  margin-left: auto;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.mobile-menu__subgroup-body {
+  padding: 0 0 4px 12px;
+  background: rgba(0, 0, 0, 0.12);
+
+  > .mobile-menu__item {
+    padding-left: 30px;
+  }
+
+  > .mobile-menu__chips {
+    padding: 4px 12px 6px 24px;
+  }
 }
 
 .mobile-menu__item {
