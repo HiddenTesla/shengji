@@ -2031,9 +2031,16 @@ function App() {
         ? (
           <MobileStatusBar
             levels={levels}
+            laps={laps}
+            levelRank={levelRank}
             banker={banker}
             trumpSuit={trumpSuit}
             bottomTrump={bottomTrump}
+            bidState={bidState}
+            flipTrumpCard={flipTrumpCard}
+            shownEarlierDeclarations={shownEarlierDeclarations}
+            hiddenEarlierDeclarationCount={hiddenEarlierDeclarationCount}
+            onToggleFlipLog={() => setShowFlipLog(v => !v)}
             playState={playState}
             voids={voids}
             throwBlocked={isPlaying && Boolean(playState?.trick.throwBlocked)}
