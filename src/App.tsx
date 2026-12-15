@@ -2099,7 +2099,7 @@ function App() {
       />
 
       {/* ---- 中部：西家 + 牌桌 + 东家 ---- */}
-      <div className="table">
+      <div className={mobileLayout && isRoundEnd ? "table table--round-end" : "table"}>
         {/* 西家 */}
         <div className="table__west">
           <div className={northBidBar && visibility.W

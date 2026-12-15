@@ -296,6 +296,7 @@ export default function TableCenter({
           onViewPlayLog={onViewPlayLog}
           onViewInitialHands={onViewInitialHands}
           onNextRound={onNextRound}
+          dense={dense}
         />
       )}
 

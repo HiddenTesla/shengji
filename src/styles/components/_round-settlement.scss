@@ -16,6 +16,14 @@
   box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
 }
 
+/* 内容区：除「操作按钮」外的所有内容（按钮不参与滚动，始终可见） */
+.settlement__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
 .settlement__title {
   font-size: 17px;
   font-weight: 700;
