@@ -2288,6 +2288,7 @@ function App() {
         serialize={serializeLog}
         onExport={exportLog}
         onClose={() => setPlayLogOpen(false)}
+        dense={mobileLayout}
       />
 
       <StateExportDialog
@@ -2317,6 +2318,7 @@ function App() {
         trumpSuit={trumpSuit}
         levelRank={levelRank}
         onClose={() => setInitialHandsOpen(false)}
+        dense={mobileLayout}
       />
 
       <ConfirmDialog

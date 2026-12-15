@@ -39,6 +39,8 @@ interface InitialHandsDialogProps {
   /** 本局级牌 */
   levelRank: Rank;
   onClose: () => void;
+  /** 手机布局：牌面与标签用更小尺寸 */
+  dense?: boolean;
 }
 
 /** 深色弹窗里的门标签颜色 */
@@ -60,9 +62,12 @@ export default function InitialHandsDialog({
   trumpSuit,
   levelRank,
   onClose,
+  dense = false,
 }: InitialHandsDialogProps) {
   /** true = 埋底前（庄家 25 + 底牌 8 = 33 张）；false = 埋底后（庄家埋掉 8 张后的 25 张） */
   const [beforeBury, setBeforeBury] = useState(true);
+  const cardScale = dense ? 0.4 : 0.52;
+  const markSize = dense ? 1.9 : 1.6;
 
   const bottomIds = useMemo(
     () => new Set(bottomCards.map(card => card.id)),
@@ -194,13 +199,13 @@ export default function InitialHandsDialog({
                               card={card}
                               faceUp={true}
                               small={true}
-                              scale={0.52}
+                              scale={cardScale}
                               badge={fromBottom ? '底' : undefined}
                               mark={mark
                                 ? {
                                     text: mark.kind === 'tractor' ? '拖' : '对',
                                     color: mark.kind === 'tractor' ? '#ef6c00' : '#2e7d32',
-                                    size: 1.6,
+                                    size: markSize,
                                   }
                                 : undefined}
                             />

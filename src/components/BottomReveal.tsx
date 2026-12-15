@@ -135,7 +135,7 @@ export default function BottomReveal({
                             ? 'bottom-reveal__card bottom-reveal__card--trump'
                             : 'bottom-reveal__card'}
                         >
-                          <CardComponent card={card} />
+                          <CardComponent card={card} scale={compact ? 0.6 : 1} />
                         </div>
                       );
                     })}

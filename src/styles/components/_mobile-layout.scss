@@ -959,7 +959,7 @@
 }
 
 /* ============================================================
-   4.5 弹窗：全屏 sheet
+   4.5 弹窗：全屏 sheet（移动端元素整体紧凑）
    ============================================================ */
 .app--mobile .dialog-overlay {
   align-items: stretch;
@@ -971,43 +971,157 @@
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: 12px 14px 10px;
+  padding: 10px 12px 8px;
   overflow-y: auto;
   border: none;
   border-radius: 0;
 }
 
 .app--mobile .dialog__title {
-  margin-bottom: 6px;
-  font-size: 18px;
-}
-
-.app--mobile .dialog__desc {
+  margin-bottom: 4px;
   font-size: 15px;
 }
 
+.app--mobile .dialog__desc {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .app--mobile .dialog__content {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .app--mobile .dialog__footer {
   position: sticky;
   bottom: 0;
-  margin-top: 12px;
-  padding: 8px 0 2px;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 0 2px;
   background: linear-gradient(transparent, $panel-bg-dark 40%);
 }
 
+/* 覆盖 .app--touch .dialog__button 的 44px 最小高度 */
+.app--mobile .dialog__button {
+  min-height: 34px;
+  padding: 5px 14px;
+  font-size: 12px;
+
+  &--confirm {
+    padding: 5px 16px;
+  }
+}
+
+/* 断门弹层内容 */
+.app--mobile .mobile-voids {
+  gap: 4px;
+  font-size: 12px;
+}
+
+/* 规则 / 选项（新的一局、重新发牌、自定义规则、查看种子） */
+.app--mobile .rules-dialog__caption {
+  margin-bottom: 4px;
+  font-size: 11px;
+
+  &--spaced {
+    margin-top: 8px;
+  }
+}
+
+.app--mobile .rules-dialog__list {
+  gap: 8px;
+
+  &--options {
+    gap: 6px;
+  }
+}
+
+.app--mobile .rules-dialog__item-head {
+  gap: 6px;
+  font-size: 12px;
+}
+
+.app--mobile .rules-dialog__value {
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.app--mobile .rules-dialog__desc {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.app--mobile .seed-dialog {
+  gap: 6px;
+}
+
+.app--mobile .seed-dialog__value {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.app--mobile .seed-dialog__copy {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
 .app--mobile .option-row {
-  font-size: 15px;
+  gap: 6px;
+  font-size: 12px;
+
+  &--indent {
+    margin-left: 20px;
+  }
 }
 
-.app--mobile .option-input,
 .app--mobile .option-select {
-  font-size: 16px;
+  min-width: 54px;
+  padding: 2px 5px;
+  font-size: 12px;
 }
 
-/* 出牌记录 / 完整日志：整屏 */
+.app--mobile .option-radio {
+  gap: 6px;
+  font-size: 12px;
+}
+
+.app--mobile .option-radio__control {
+  width: 13px;
+  height: 13px;
+}
+
+.app--mobile .option-radio__value {
+  font-size: 10px;
+}
+
+.app--mobile .option-checkbox {
+  width: 14px;
+  height: 14px;
+}
+
+.app--mobile .option-input {
+  width: calc(100% - 20px);
+  margin-left: 20px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
+.app--mobile .option-format {
+  margin-left: 20px;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.app--mobile .option-hint {
+  font-size: 10px;
+
+  &--indent {
+    margin-left: 20px;
+    line-height: 1.35;
+  }
+}
+
+/* 出牌记录 / 完整日志 / 导出·导入局面：整屏且紧凑 */
 .app--mobile .log-overlay {
   padding: 0;
 }
@@ -1017,41 +1131,359 @@
   max-width: none;
   height: 100%;
   max-height: none;
-  padding: 10px 12px 8px;
+  padding: 8px 10px 6px;
   border: none;
   border-radius: 0;
 }
 
-/* 底牌弹窗：整屏 */
+.app--mobile .log-panel__header {
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.app--mobile .log-panel__title {
+  font-size: 15px;
+}
+
+.app--mobile .log-panel__count {
+  font-size: 10px;
+}
+
+.app--mobile .log-panel__close {
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+}
+
+.app--mobile .log-list {
+  gap: 6px;
+}
+
+.app--mobile .log-filters {
+  gap: 4px 6px;
+  margin-bottom: 6px;
+  padding: 5px;
+}
+
+.app--mobile .log-filters__control {
+  gap: 4px;
+  font-size: 10px;
+
+  select {
+    max-width: 92px;
+    padding: 3px 5px;
+  }
+}
+
+.app--mobile .log-filters__mode {
+  font-size: 10px;
+}
+
+.app--mobile .log-filters__dropdown-trigger {
+  min-width: 76px;
+  max-width: 110px;
+  padding: 3px 5px;
+  font-size: 10px;
+}
+
+.app--mobile .log-filters__dropdown-menu {
+  min-width: 110px;
+  padding: 3px;
+}
+
+.app--mobile .log-filters__menu-item {
+  padding: 4px 6px;
+  font-size: 11px;
+
+  input {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+.app--mobile .log-list__empty {
+  padding: 16px 0;
+  font-size: 12px;
+}
+
+.app--mobile .log-trick {
+  padding: 5px 6px;
+  border-radius: 6px;
+}
+
+.app--mobile .log-trick__header {
+  gap: 6px;
+  font-size: 11px;
+}
+
+.app--mobile .log-trick__points-sign {
+  font-size: 15px;
+}
+
+.app--mobile .log-trick__score {
+  font-size: 10px;
+}
+
+.app--mobile .log-play {
+  gap: 6px;
+  min-height: 40px;
+  margin-top: 4px;
+}
+
+.app--mobile .log-play__player {
+  width: 28px;
+  font-size: 11px;
+}
+
+.app--mobile .log-play__cards {
+  gap: 2px;
+}
+
+.app--mobile .log-play__shape,
+.app--mobile .log-play__points,
+.app--mobile .log-play__throw {
+  font-size: 10px;
+}
+
+.app--mobile .log-text {
+  padding: 8px 10px;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.app--mobile .log-panel__footer {
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.app--mobile .log-panel__chip {
+  padding: 4px 9px;
+  font-size: 11px;
+}
+
+.app--mobile .log-panel__button {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.app--mobile .state-import__hint {
+  margin-bottom: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.app--mobile .state-import__text {
+  min-height: 160px;
+}
+
+.app--mobile .state-import__error {
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.app--mobile .state-export__comment {
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 11px;
+
+  input {
+    padding: 4px 6px;
+  }
+}
+
+.app--mobile .state-export__newline {
+  gap: 4px;
+  margin-bottom: 6px;
+  font-size: 10px;
+}
+
+/* 底牌弹窗：整屏，元素紧凑 */
 .app--mobile .bottom-reveal {
   width: 100%;
   max-width: none;
   height: 100%;
   max-height: none;
+  gap: 8px;
+  padding: 10px 12px;
   border: none;
   border-radius: 0;
 }
 
-/* 四家初始手牌：弹窗内可读，行内横向滑动 */
+.app--mobile .bottom-reveal__header,
+.app--mobile .bottom-reveal__section-header {
+  gap: 8px;
+}
+
+.app--mobile .bottom-reveal__title {
+  font-size: 14px;
+}
+
+.app--mobile .bottom-reveal__points {
+  padding: 1px 7px;
+  font-size: 11px;
+}
+
+.app--mobile .bottom-reveal__close {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.app--mobile .bottom-reveal__section {
+  gap: 5px;
+}
+
+.app--mobile .bottom-reveal__cards {
+  gap: 6px;
+}
+
+/* 四家初始手牌：行内横向滑动，元素紧凑 */
 .app--mobile .initial-hands {
+  gap: 4px;
   max-height: none;
   overflow: visible;
 }
 
-.app--mobile .initial-hands__groups {
-  flex-wrap: nowrap;
-  overflow-x: auto;
+.app--mobile .initial-hands__bar {
+  gap: 4px;
   padding-bottom: 4px;
-  -webkit-overflow-scrolling: touch;
 }
 
-/* 记牌器：行宽超出时可横向滑动 */
-.app--mobile .tracker {
+.app--mobile .initial-hands__bar-label,
+.app--mobile .initial-hands__hint {
+  font-size: 10px;
+}
+
+.app--mobile .initial-hands__toggle {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.app--mobile .initial-hands__row {
+  gap: 6px;
+  padding: 3px 5px;
+  border-radius: 6px;
+}
+
+.app--mobile .initial-hands__who {
+  width: 42px;
+  gap: 0;
+}
+
+.app--mobile .initial-hands__seat {
+  font-size: 12px;
+}
+
+.app--mobile .initial-hands__count {
+  font-size: 9px;
+}
+
+.app--mobile .initial-hands__groups {
+  flex-wrap: nowrap;
+  gap: 2px 6px;
   overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.app--mobile .initial-hands__group {
+  gap: 2px;
+}
+
+.app--mobile .initial-hands__group-label,
+.app--mobile .initial-hands__group-count {
+  font-size: 10px;
+}
+
+.app--mobile .initial-hands__cards {
+  gap: 0;
+}
+
+.app--mobile .initial-hands__card--bottom {
+  box-shadow:
+    0 0 0 1.5px $color-gold,
+    0 0 5px rgba(255, 215, 0, 0.4);
+}
+
+/* 记牌器：整体缩小（行宽超出时可横向滑动） */
+.app--mobile .tracker {
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .app--mobile .tracker__row {
+  gap: 3px;
   min-width: max-content;
+}
+
+.app--mobile .tracker__perspective {
+  gap: 4px;
+  margin-bottom: 4px;
+  padding-bottom: 5px;
+}
+
+.app--mobile .tracker__perspective-label,
+.app--mobile .tracker__perspective-hint {
+  font-size: 10px;
+}
+
+.app--mobile .tracker-seat {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.app--mobile .tracker__suit {
+  flex-basis: 26px;
+}
+
+.app--mobile .tracker__suit-symbol {
+  font-size: 15px;
+}
+
+.app--mobile .tracker__group-label {
+  font-size: 9px;
+}
+
+.app--mobile .tracker__trump {
+  padding: 0 2px;
+  font-size: 8px;
+  line-height: 10px;
+}
+
+.app--mobile .tracker__suit-count {
+  font-size: 8px;
+}
+
+.app--mobile .tracker-cell {
+  flex-basis: 36px;
+  gap: 0;
+  padding: 2px 0;
+}
+
+.app--mobile .tracker-cell__rank {
+  font-size: 11px;
+}
+
+.app--mobile .tracker-cell__suit {
+  font-size: 9px;
+}
+
+.app--mobile .tracker-cell__remain {
+  font-size: 11px;
+}
+
+.app--mobile .tracker-cell__played {
+  font-size: 8px;
 }
 
 /* 出牌栏：底部按钮条（去图标、压扁留白，按钮 34px） */
