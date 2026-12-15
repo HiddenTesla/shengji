@@ -42,10 +42,7 @@
   justify-content: center;
 }
 
-/* 北家手牌在牌桌上游：选中时向下浮（向上会顶到它上方的状态条/被裁掉） */
-.opponent-hand__top-area .card--selected {
-  transform: translateY(8px);
-}
+/* 北家手牌在牌桌上游：选中上浮与原全局 .card--selected 一致（手机布局在 _mobile-layout.scss 另调） */
 
 .opponent-hand__side-area {
   display: flex;

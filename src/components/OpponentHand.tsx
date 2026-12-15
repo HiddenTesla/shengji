@@ -153,9 +153,11 @@ export default function OpponentHand({
     const width = maxShow * overlapH + cardW;
     return (
       <div
-        className={hideBacks
-          ? 'opponent-hand opponent-hand--auto-hidden'
-          : 'opponent-hand'}
+        className={[
+          'opponent-hand',
+          hideBacks ? 'opponent-hand--auto-hidden' : '',
+          showCardsFaceUp ? 'opponent-hand--faceup' : '',
+        ].filter(Boolean).join(' ')}
         data-player-hand={position}
         style={geometryStyle}
       >

@@ -670,9 +670,14 @@
   transform-origin: bottom center;
 }
 
-/* 北家手牌在上方，选中向下浮：向上会顶出牌桌区、贴住状态条 */
+/* 北家翻开的手牌：顶部预留 14px，选中牌可以向上浮（与南家方向一致，不再向下弹） */
+.app--mobile .stage .opponent-hand--faceup {
+  padding-top: 14px;
+}
+
+/* 北家选中牌与底部手牌同样向上浮（缩放原点在顶部，避免放大后顶进状态条） */
 .app--mobile .opponent-hand__top-area .card--selected {
-  transform: translateY(8px) scale(1.08);
+  transform: translateY(-12px) scale(1.08);
   transform-origin: top center;
 }
 
