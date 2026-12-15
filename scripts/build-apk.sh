@@ -42,6 +42,15 @@ done
 step() { echo ""; echo "==> $*"; }
 fail() { echo "错误：$*" >&2; exit 1; }
 
+# 版本号：1.0.yyyyMMddHHmm.<commitId 前 12 位 hex>
+VERSION_TIMESTAMP="$(date +%Y%m%d%H%M)"
+VERSION_COMMIT="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null | cut -c1-12 || true)"
+if [ -z "$VERSION_COMMIT" ]; then
+  VERSION_COMMIT="000000000000"
+fi
+APP_VERSION_NAME="1.0.${VERSION_TIMESTAMP}.${VERSION_COMMIT}"
+echo "    版本：$APP_VERSION_NAME"
+
 # ---------- JDK：Gradle 8.14 只支持到 Java 24，JDK 25 会报 class file major version 69 ----------
 java_major() {
   local home="$1"
@@ -135,8 +144,9 @@ if [ "$DO_CLEAN" -eq 1 ]; then
 fi
 
 step "编译 APK（./gradlew assemble$VARIANT）"
+echo "    版本：$APP_VERSION_NAME"
 echo "    首次构建要下载依赖，可能需要几分钟；之后是增量构建。"
-./gradlew "assemble$VARIANT" --console=plain
+./gradlew "assemble$VARIANT" --console=plain -PappVersionName="$APP_VERSION_NAME"
 
 LOWER="$(echo "$VARIANT" | tr '[:upper:]' '[:lower:]')"
 APK_DIR="$ANDROID_DIR/app/build/outputs/apk/$LOWER"
@@ -149,7 +159,7 @@ fi
 echo ""
 if [ -f "$APK_PATH" ]; then
   # 顺便在项目根目录放一份，便于直接拷贝到手机（Gradle 的产物目录太深）
-  OUT_PATH="$ROOT_DIR/shengji-$LOWER.apk"
+  OUT_PATH="$ROOT_DIR/shengji-$APP_VERSION_NAME.apk"
   cp -f "$APK_PATH" "$OUT_PATH"
 
   echo "==> 完成：$OUT_PATH（$(du -h "$OUT_PATH" | cut -f1)）"
