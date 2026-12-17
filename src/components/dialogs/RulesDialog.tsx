@@ -44,8 +44,13 @@ export default function RulesDialog({
         }, {
           name: "初始等级",
           value: `打 ${RANK_NAME[startLevel]}`,
-          desc: "新开一局时南北与东西双方都从这个级牌开始打，可选 2 – A，默认打 2。"
+          desc: "新开一局时南北与东西双方都从这个级牌开始打，可选 2 – A（开启无主等级时还可选无主），默认打 2。"
             + "只决定「新的一局」的起点，之后按升级结果继续。",
+        }, {
+          name: "包含无主等级",
+          value: rules.includeNoTrumpLevel ? "开启" : "关闭",
+          desc: "开启后等级顺序为 2 → A → 无主（无级牌，只有大小王为主牌；该等级局跳过发牌 / 叫主，直接进入埋底，且必须指定庄家）。"
+            + "关闭时打完 A 直接进入下一周目。",
         }, {
           name: "闲家埋底时庄家反抠底",
           value: rules.variant === GAME_VARIANT_CHAODIPI

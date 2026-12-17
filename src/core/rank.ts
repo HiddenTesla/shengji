@@ -13,8 +13,8 @@ import {
   teamOf,
 } from './types.ts';
 
-/** 可打的等级列表（从小到大） */
-export const LEVEL_RANKS: readonly Rank[] = [
+/** 基础等级列表（2 → A，从小到大） */
+const BASE_LEVEL_RANKS: readonly Rank[] = [
   Rank.Two,
   Rank.Three,
   Rank.Four,
@@ -30,6 +30,22 @@ export const LEVEL_RANKS: readonly Rank[] = [
   Rank.Ace,
 ];
 
+/** 可打的等级列表（从小到大；含 A 之上的「无主」等级） */
+export const LEVEL_RANKS: readonly Rank[] = [
+  ...BASE_LEVEL_RANKS,
+  Rank.NoTrump,
+];
+
+/** 按规则返回等级列表：关闭「无主」等级时只到 A */
+export function levelRanks(includeNoTrump: boolean): readonly Rank[] {
+  return includeNoTrump ? LEVEL_RANKS : BASE_LEVEL_RANKS;
+}
+
+/** 是否为「无主」等级：该等级下没有级牌，只有大小王为主牌 */
+export function isNoTrumpLevel(level: Rank): boolean {
+  return level === Rank.NoTrump;
+}
+
 /** 等级在 LEVEL_RANKS 中的索引 */
 const LEVEL_INDEX_MAP: Map<Rank, number> = new Map(
   LEVEL_RANKS.map((r, i) => [r, i]),
@@ -37,10 +53,10 @@ const LEVEL_INDEX_MAP: Map<Rank, number> = new Map(
 
 /**
  * 等级管理器
- * 管理当前打几（2→A），提供升级判定
+ * 管理当前打几（2→A→无主），提供升级判定
  */
 export class RankManager {
-  /** 当前等级索引（0=打2，12=打A） */
+  /** 当前等级索引（0=打2，12=打A，13=打无主） */
   private _index: number;
 
   constructor(startLevel: Rank = Rank.Two) {
@@ -66,12 +82,12 @@ export class RankManager {
     return this._index;
   }
 
-  /** 是否已达到最高等级（A） */
+  /** 是否已达到最高等级（无主） */
   get isMaxLevel(): boolean {
     return this._index >= LEVEL_RANKS.length - 1;
   }
 
-  /** 是否已通关（打到 A 并胜利） */
+  /** 是否已通关（打到无主并胜利） */
   get isGameWon(): boolean {
     return this._index >= LEVEL_RANKS.length;
   }
@@ -86,7 +102,7 @@ export class RankManager {
     this._index = Math.min(this._index + steps, LEVEL_RANKS.length);
     const actual = this._index - oldIndex;
 
-    // 如果正好升到 A 之后，标记为通关
+    // 如果正好升过无主之后，标记为通关
     if (this._index === LEVEL_RANKS.length && oldIndex < LEVEL_RANKS.length) {
       // 已经到达通关状态
     }
@@ -123,8 +139,13 @@ export type LevelBoard = Record<Team, Rank>
  * 初始级牌：两队都从 `startLevel` 打起（默认 2）。
  * 「新的一局」对话框可选起始级牌，两队的级牌始终相同。
  */
-export function initialLevelBoard(startLevel: Rank = Rank.Two): LevelBoard {
-  const level = LEVEL_INDEX_MAP.has(startLevel) ? startLevel : Rank.Two;
+export function initialLevelBoard(
+  startLevel: Rank = Rank.Two,
+  includeNoTrump = true,
+): LevelBoard {
+  let level = LEVEL_INDEX_MAP.has(startLevel) ? startLevel : Rank.Two;
+  // 关闭「无主」等级时不能从无主打起，回退到 A
+  if (!includeNoTrump && level === Rank.NoTrump) level = Rank.Ace;
   return { [Team.NS]: level, [Team.EW]: level };
 }
 
@@ -134,9 +155,9 @@ export function levelOf(board: LevelBoard, team: Team): Rank {
 }
 
 // ============================================================
-// 周目（打满 2 → A 为一周目）
+// 周目（打满 2 → A → 无主 为一周目）
 //
-//   升过 A 不再结束游戏：该队周目 +1，级牌回到「初始等级」重新开始。
+//   升过无主不再结束游戏：该队周目 +1，级牌回到「初始等级」重新开始。
 //   两队周目独立计数，均从第 1 周目开始。
 // ============================================================
 
@@ -225,20 +246,24 @@ export function calculateLevelChange(
 /**
  * 某队升级后的级牌。
  *
- * 一周目**固定为打 2 → 打 A**（与「新的一局」里设置的初始等级无关，初始等级只决定新游戏从哪里开始）；
- * 升过 A 就进入下一周目，级牌从 2 重新开始，**多余的级数继续累加**：
- *   例：A + 1 → 2（周目 +1）；A + 2 → 3；A + 3 → 4。
+ * 一周目**固定为打 2 → 打 A → 打无主**（A 之上为无主；与「新的一局」里设置的初始等级无关，初始等级只决定新游戏从哪里开始）；
+ * 升过无主就进入下一周目，级牌从 2 重新开始，**多余的级数继续累加**：
+ *   例：A + 1 → 无主；无主 + 1 → 2（周目 +1）；A + 2 → 3。
  */
 export function advanceLevel(
   current: Rank,
   steps: number,
+  includeNoTrump = true,
 ): { level: Rank; actualSteps: number; lapsGained: number } {
-  const from = LEVEL_INDEX_MAP.get(current) ?? 0;
+  const ranks = levelRanks(includeNoTrump);
+  let from = ranks.indexOf(current);
+  // 关闭无主等级却传入无主（异常情况）：按最高等级 A 处理
+  if (from < 0) from = current === Rank.NoTrump ? ranks.length - 1 : 0;
   const total = from + Math.max(0, steps);
-  const lapsGained = Math.floor(total / LEVEL_RANKS.length);
-  const level = LEVEL_RANKS[total % LEVEL_RANKS.length];
+  const lapsGained = Math.floor(total / ranks.length);
+  const level = ranks[total % ranks.length];
   const actualSteps = lapsGained > 0
-    ? LEVEL_RANKS.length - from // 升到 A 为止（展示用）
+    ? ranks.length - from // 升到最高等级为止（展示用）
     : Math.max(0, steps);
   return { level, actualSteps, lapsGained };
 }
@@ -251,9 +276,9 @@ export interface LevelSettlement extends LevelChange {
   fromLevel: Rank;
   /** 升级后的级牌 */
   toLevel: Rank;
-  /** 实际升了几级（升过 A 时只算到 A，用于展示） */
+  /** 实际升了几级（升过无主时只算到无主，用于展示） */
   actualSteps: number;
-  /** 是否升过 A（= 完成一周目：级牌从 2 重新开始、周目 +1） */
+  /** 是否升过无主（= 完成一周目：级牌从 2 重新开始、周目 +1） */
   lapUp: boolean;
   /** 本次完成了几周目（一般 0 或 1） */
   lapsGained: number;
@@ -272,13 +297,14 @@ export interface LevelSettlement extends LevelChange {
  * @param banker 本局庄家
  * @param board 两队当前级牌
  *
- * 升过 A 时 `lapUp = true`，`toLevel` 为从 2 重新开始并叠加剩余级数后的级牌。
+ * 升过无主时 `lapUp = true`，`toLevel` 为从 2 重新开始并叠加剩余级数后的级牌。
  */
 export function settleLevel(
   defendingPoints: number,
   banker: PlayerPosition,
   board: LevelBoard,
   levelCap: number | null = null,
+  includeNoTrump = true,
 ): LevelSettlement {
   const change = calculateLevelChange(defendingPoints, levelCap);
   const bankerTeam = teamOf(banker);
@@ -286,7 +312,11 @@ export function settleLevel(
     ? bankerTeam
     : oppositeTeam(bankerTeam);
   const fromLevel = board[upgradingTeam];
-  const { level, actualSteps, lapsGained } = advanceLevel(fromLevel, change.steps);
+  const { level, actualSteps, lapsGained } = advanceLevel(
+    fromLevel,
+    change.steps,
+    includeNoTrump,
+  );
   return {
     ...change,
     upgradingTeam,

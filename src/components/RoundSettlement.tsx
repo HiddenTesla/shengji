@@ -78,7 +78,7 @@ export default function RoundSettlement({
   const nextLevelName = levelSettlement
     ? RANK_NAME[levelSettlement.toLevel]
     : '—';
-  // 下一局的周目（升过 A 的队按完成周目数累加）
+  // 下一局的周目（升过无主的队按完成周目数累加）
   const nextLaps: LapBoard = levelSettlement?.lapUp
     ? {
         ...laps,
@@ -205,7 +205,7 @@ export default function RoundSettlement({
             <div className={levelLineClass}>
               {TEAM_NAME_ZH[levelSettlement.upgradingTeam]}队
               {levelSettlement.lapUp
-                ? ` 升过 A · 🏆 完成${formatLap(laps[levelSettlement.upgradingTeam])}周目`
+                ? ` 升过无主 · 🏆 完成${formatLap(laps[levelSettlement.upgradingTeam])}周目`
                 : levelSettlement.actualSteps > 0
                   ? ` 升 ${levelSettlement.actualSteps} 级 → 打 ${RANK_NAME[levelSettlement.toLevel]}`
                   : ' 不升级'}

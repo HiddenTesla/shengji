@@ -50,6 +50,11 @@ export enum Rank {
   Queen = 12,
   King = 13,
   Ace = 14,
+  /**
+   * 虚拟等级「无主」（位于 A 之上）：不是真实牌面，不会出现在卡牌上。
+   * 打该等级时没有级牌，只有大小王为主牌。
+   */
+  NoTrump = 15,
   SmallJoker = 16,
   BigJoker = 17,
 }
@@ -68,6 +73,7 @@ export const RANK_NAME: Record<Rank, string> = {
   [Rank.Queen]: 'Q',
   [Rank.King]: 'K',
   [Rank.Ace]: 'A',
+  [Rank.NoTrump]: '无主',
   [Rank.SmallJoker]: '小王',
   [Rank.BigJoker]: '大王',
 };
@@ -281,7 +287,7 @@ export enum GamePhase {
   Playing = 'playing',
   /** 一局结束 */
   RoundEnd = 'round_end',
-  /** 游戏结束（打到 A 并胜利） */
+  /** 游戏结束（打到最高等级并胜利） */
   GameEnd = 'game_end',
 }
 
@@ -315,12 +321,18 @@ export interface RuleOptions {
    * 视为庄家方反抠底，从闲家得分中扣除与常规抠底等额的分数。
    */
   chaodipiCounterBottom: boolean;
+  /**
+   * 是否包含「无主」等级（A 之上）：开启后打完 A 还要打无主（无级牌，只有大小王为主牌）。
+   * 关闭时等级顺序为 2 → A，升过 A 直接进入下一周目。
+   */
+  includeNoTrumpLevel: boolean;
 }
 
 export const DEFAULT_RULE_OPTIONS: RuleOptions = {
   variant: GAME_VARIANT_STANDARD,
   allowSelfOverride: false,
   chaodipiCounterBottom: false,
+  includeNoTrumpLevel: true,
 };
 
 // ---- 游戏全局配置 ----

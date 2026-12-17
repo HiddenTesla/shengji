@@ -88,12 +88,12 @@ PlayLog
 ├─ schemaVersion : 1
 ├─ gameId        : "G-20261021-01"
 ├─ appVersion?   : "0.1.0"
-├─ rules         : { allowSelfOverride: boolean }
+├─ rules         : { allowSelfOverride, includeNoTrumpLevel, ... }
 ├─ startLevel    : rank
 └─ rounds[]      : RoundRecord
 
 RoundRecord
-├─ level         : rank                     // 本局级牌（= 庄家队的等级）
+├─ level         : rank                     // 本局级牌（= 庄家队的等级；15 = 无主等级）
 ├─ playerModes   : { E/N/W/S: "manual" | "auto" }   // 本局起始托管状态
 ├─ deal          : DealRecord
 ├─ trump         : TrumpRecord
@@ -142,7 +142,7 @@ PlayRecord
 | `declaredBy` | position | 最终生效声明的玩家；翻底定主时为翻底后的庄家 |
 | `strength` | `1 \| 2 \| 3 \| 4 \| null` | `Single=1 < Pair=2 < 对小王=3 < 对大王=4`；翻底定主为 `null` |
 | `cards` | `cardId[]` | 亮主 / 反主用的牌；翻底定主时为翻出的那张底牌 |
-| `decidedBy` | `"bid" \| "bottomFlip"` | 正常亮主 / 无人亮主后翻底 |
+| `decidedBy` | `"bid" \| "bottomFlip" \| "level"` | 正常亮主 / 无人亮主后翻底 / 无主等级直接定主 |
 | `atDealt` | integer `0..100` | **亮主时已发出的总张数**（见下） |
 
 **`atDealt` 的定义**
@@ -523,13 +523,16 @@ function replayRound(round: RoundRecord, trumpSuit: Suit | null, levelRank: Rank
     "rules": {
       "type": "object",
       "required": ["allowSelfOverride"],
-      "properties": { "allowSelfOverride": { "type": "boolean" } }
+      "properties": {
+        "allowSelfOverride": { "type": "boolean" },
+        "includeNoTrumpLevel": { "type": "boolean" }
+      }
     },
     "position": { "enum": ["E", "N", "W", "S"] },
     "team": { "enum": ["NS", "EW"] },
     "suit": { "enum": ["S", "H", "C", "D"] },
     "door": { "enum": ["trump", "S", "H", "C", "D"] },
-    "rank": { "enum": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17] },
+    "rank": { "enum": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] },
     "handType": { "enum": ["single", "pair", "tractor", "throw"] },
     "mode": { "enum": ["manual", "auto"] },
     "cardId": {
@@ -596,7 +599,7 @@ function replayRound(round: RoundRecord, trumpSuit: Suit | null, levelRank: Rank
         "declaredBy": { "$ref": "#/$defs/position" },
         "strength": { "type": ["integer", "null"], "enum": [1, 2, 3, 4, null] },
         "cards": { "$ref": "#/$defs/cards" },
-        "decidedBy": { "enum": ["bid", "bottomFlip"] },
+        "decidedBy": { "enum": ["bid", "bottomFlip", "level"] },
         "atDealt": { "type": "integer", "minimum": 0, "maximum": 100 }
       }
     },

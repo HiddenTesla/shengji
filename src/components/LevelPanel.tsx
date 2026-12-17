@@ -3,7 +3,7 @@
 // ============================================================
 
 import { type BidState, type Declaration } from "../core/bidding.ts";
-import { type LapBoard, type LevelBoard, formatLap } from "../core/rank.ts";
+import { type LapBoard, type LevelBoard, formatLap, isNoTrumpLevel } from "../core/rank.ts";
 import {
   type Card,
   type PlayerPosition,
@@ -48,6 +48,8 @@ export default function LevelPanel({
   const trumpTextColor = trumpSuit === null
     ? TRUMP_TEXT_COLORS[Suit.Joker]
     : TRUMP_TEXT_COLORS[trumpSuit];
+  // 无主等级：本局固定无主，不亮主也不翻底
+  const noTrumpLevel = banker !== null && isNoTrumpLevel(levels[teamOf(banker)]);
 
   return (
     <div className="level-panel">
@@ -110,31 +112,40 @@ export default function LevelPanel({
                 </span>
               </>
             )
-            : bottomTrump
+            : noTrumpLevel
               ? (
-                <>
-                  <b
-                    className={trumpSuit === null
-                      ? "level-panel__trump-suit level-panel__trump-suit--text"
-                      : "level-panel__trump-suit"}
-                    style={cssVars({ "--trump-color": trumpTextColor })}
-                  >
-                    {trumpOfBottomFlip(trumpSuit, flipTrumpCard)}
-                  </b>
-                  <span
-                    onClick={onToggleFlipLog}
-                    title="点击查看翻底记录"
-                    className="level-panel__badge level-panel__badge--flip"
-                  >
-                    翻底
-                  </span>
-                </>
-              )
-              : (
-                <b className="level-panel__undecided">
-                  未定
+                <b
+                  className="level-panel__trump-suit level-panel__trump-suit--text"
+                  style={cssVars({ "--trump-color": trumpTextColor })}
+                >
+                  无主
                 </b>
-              )}
+              )
+              : bottomTrump
+                ? (
+                  <>
+                    <b
+                      className={trumpSuit === null
+                        ? "level-panel__trump-suit level-panel__trump-suit--text"
+                        : "level-panel__trump-suit"}
+                      style={cssVars({ "--trump-color": trumpTextColor })}
+                    >
+                      {trumpOfBottomFlip(trumpSuit, flipTrumpCard)}
+                    </b>
+                    <span
+                      onClick={onToggleFlipLog}
+                      title="点击查看翻底记录"
+                      className="level-panel__badge level-panel__badge--flip"
+                    >
+                      翻底
+                    </span>
+                  </>
+                )
+                : (
+                  <b className="level-panel__undecided">
+                    未定
+                  </b>
+                )}
         </div>
 
         {/* 已被反主 / 被补强覆盖的报主记录：整局保留（直到下一局重新发牌） */}

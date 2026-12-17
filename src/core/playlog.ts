@@ -83,7 +83,7 @@ export interface TrumpRecord {
   /** 报品；翻底定主为 null */
   strength: 1 | 2 | 3 | 4 | null;
   cards: JsonCardId[];
-  decidedBy: 'bid' | 'bottomFlip';
+  decidedBy: 'bid' | 'bottomFlip' | 'level';
   /** 亮主时已发出的总张数（0..100） */
   atDealt: number;
 }

@@ -3,7 +3,7 @@
 // ============================================================
 
 import { type Seed } from "../../core/deck.ts";
-import { LEVEL_RANKS } from "../../core/rank.ts";
+import { isNoTrumpLevel, levelRanks } from "../../core/rank.ts";
 import {
   ALL_POSITIONS,
   GAME_VARIANT_CHAODIPI,
@@ -62,6 +62,7 @@ export default function NewGameDialog({
   onConfirm,
   onCancel,
 }: NewGameDialogProps) {
+  const noTrumpLevel = isNoTrumpLevel(startLevel);
   return (
     <ConfirmDialog
       open={open}
@@ -105,13 +106,29 @@ export default function NewGameDialog({
             value={startLevel}
             onChange={event => onStartLevelChange(Number(event.target.value) as Rank)}
           >
-            {LEVEL_RANKS.map(rank => (
+            {levelRanks(rules.includeNoTrumpLevel).map(rank => (
               <option key={rank} value={rank} className="option-item">
                 {RANK_NAME[rank]}
               </option>
             ))}
           </select>
           <span className="option-hint">默认 2</span>
+        </label>
+
+        <label className="option-row">
+          <input
+            type="checkbox"
+            className="option-checkbox"
+            checked={rules.includeNoTrumpLevel}
+            onChange={event => onRulesChange({
+              ...rules,
+              includeNoTrumpLevel: event.target.checked,
+            })}
+          />
+          包含「无主」等级（A 之上）
+          <span className="option-hint">
+            开启后打完 A 还要打无主（无级牌，只有大小王为主牌）
+          </span>
         </label>
 
         <label className="option-row">
@@ -229,16 +246,25 @@ export default function NewGameDialog({
         庄家
       </div>
       <div className="rules-dialog__list rules-dialog__list--options">
-        <label className="option-radio">
+        <label className={noTrumpLevel
+          ? "option-radio option-radio--disabled"
+          : "option-radio"}
+        >
           <input
             type="radio"
             name="new-game-banker"
             className="option-radio__control"
-            checked={bankerMode === "bid"}
+            checked={!noTrumpLevel && bankerMode === "bid"}
+            disabled={noTrumpLevel}
             onChange={() => onBankerModeChange("bid")}
           />
           <span className="option-radio__text">
             抢庄（庄家由亮主者决定）
+            {noTrumpLevel && (
+              <span className="option-radio__value">
+                （无主等级不能抢庄）
+              </span>
+            )}
           </span>
         </label>
 
@@ -247,8 +273,10 @@ export default function NewGameDialog({
             type="radio"
             name="new-game-banker"
             className="option-radio__control"
-            checked={bankerMode !== "bid"}
-            onChange={() => onBankerModeChange(PlayerPosition.East)}
+            checked={noTrumpLevel || bankerMode !== "bid"}
+            onChange={() => onBankerModeChange(
+              bankerMode === "bid" ? PlayerPosition.East : bankerMode,
+            )}
           />
           <span className="option-radio__text">
             指定庄家
@@ -259,7 +287,7 @@ export default function NewGameDialog({
           <select
             className="option-select"
             value={bankerMode === "bid" ? PlayerPosition.East : bankerMode}
-            disabled={bankerMode === "bid"}
+            disabled={!noTrumpLevel && bankerMode === "bid"}
             onChange={event => onBankerModeChange(event.target.value as PlayerPosition)}
           >
             {ALL_POSITIONS.map(position => (
@@ -269,7 +297,11 @@ export default function NewGameDialog({
             ))}
           </select>
           <span className="option-hint">
-            {bankerMode === "bid" ? "默认：亮主者坐庄" : "叫主只定主花色，不改庄家"}
+            {noTrumpLevel
+              ? "无主等级：跳过发牌 / 叫主，直接进入埋底"
+              : bankerMode === "bid"
+                ? "默认：亮主者坐庄"
+                : "叫主只定主花色，不改庄家"}
           </span>
         </label>
       </div>

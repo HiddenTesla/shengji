@@ -472,7 +472,9 @@ export default function PlayLogDialog({
                 >
                   <option value="">不限</option>
                   {Object.values(Rank)
-                    .filter((rank): rank is Rank => typeof rank === 'number')
+                    .filter((rank): rank is Rank => (
+                      typeof rank === 'number' && rank !== Rank.NoTrump
+                    ))
                     .sort((a, b) => a - b)
                     .map(rank => (
                       <option key={rank} value={rank}>{RANK_NAME[rank]}</option>

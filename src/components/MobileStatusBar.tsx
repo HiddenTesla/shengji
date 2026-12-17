@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type BidState, type Declaration } from "../core/bidding.ts";
 import { type PlayState } from "../core/play.ts";
-import { type LapBoard, type LevelBoard, formatLap } from "../core/rank.ts";
+import { type LapBoard, type LevelBoard, formatLap, isNoTrumpLevel } from "../core/rank.ts";
 import {
   type Card,
   type PlayerPosition,
@@ -83,13 +83,17 @@ export default function MobileStatusBar({
   const [voidsOpen, setVoidsOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  // 无主等级：本局固定无主，不亮主也不翻底
+  const noTrumpLevel = isNoTrumpLevel(levelRank);
   const trumpText = trumpSuit !== null
     ? SUIT_SYMBOL[trumpSuit]
     : bidState.current !== null
       ? trumpOfDeclaration(bidState.current)
-      : bottomTrump
-        ? trumpOfBottomFlip(trumpSuit, flipTrumpCard)
-        : "未定";
+      : noTrumpLevel
+        ? "无主"
+        : bottomTrump
+          ? trumpOfBottomFlip(trumpSuit, flipTrumpCard)
+          : "未定";
   const trumpColor = TRUMP_TEXT_COLORS[trumpSuit ?? Suit.Joker];
   const voidSeats = voids
     ? ALL_POSITIONS.filter(pos => voids[pos].length > 0)
@@ -237,33 +241,42 @@ export default function MobileStatusBar({
                     </span>
                   </>
                 )
-                : bottomTrump
+                : noTrumpLevel
                   ? (
-                    <>
-                      <b
-                        className={trumpSuit === null
-                          ? "mobile-status__trump-suit mobile-status__trump-suit--text"
-                          : "mobile-status__trump-suit"}
-                        style={cssVars({ "--trump-color": trumpColor })}
-                      >
-                        {trumpOfBottomFlip(trumpSuit, flipTrumpCard)}
-                      </b>
-                      <button
-                        type="button"
-                        className="mobile-status__badge mobile-status__badge--flip"
-                        title="点击查看翻底记录"
-                        onClick={() => {
-                          setExpanded(false);
-                          onToggleFlipLog();
-                        }}
-                      >
-                        翻底
-                      </button>
-                    </>
+                    <b
+                      className="mobile-status__trump-suit mobile-status__trump-suit--text"
+                      style={cssVars({ "--trump-color": trumpColor })}
+                    >
+                      无主
+                    </b>
                   )
-                  : (
-                    <b className="mobile-status__undecided">未定</b>
-                  )}
+                  : bottomTrump
+                    ? (
+                      <>
+                        <b
+                          className={trumpSuit === null
+                            ? "mobile-status__trump-suit mobile-status__trump-suit--text"
+                            : "mobile-status__trump-suit"}
+                          style={cssVars({ "--trump-color": trumpColor })}
+                        >
+                          {trumpOfBottomFlip(trumpSuit, flipTrumpCard)}
+                        </b>
+                        <button
+                          type="button"
+                          className="mobile-status__badge mobile-status__badge--flip"
+                          title="点击查看翻底记录"
+                          onClick={() => {
+                            setExpanded(false);
+                            onToggleFlipLog();
+                          }}
+                        >
+                          翻底
+                        </button>
+                      </>
+                    )
+                    : (
+                      <b className="mobile-status__undecided">未定</b>
+                    )}
             </div>
             {shownEarlierDeclarations.length > 0 && (
               <div className="mobile-status__row mobile-status__row--previous">
