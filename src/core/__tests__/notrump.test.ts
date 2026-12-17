@@ -17,6 +17,7 @@ import {
   advanceLevel,
   initialLevelBoard,
   levelRanks,
+  requiresSpecifiedBanker,
   settleLevel,
 } from "../rank.ts";
 import {
@@ -92,6 +93,28 @@ describe("无主等级", () => {
     );
     expectEqual(settlement.toLevel, Rank.Four);
     expectEqual(settlement.lapUp, true);
+  });
+
+  it("双方初始等级可分别指定；不同或含无主时须指定庄家", () => {
+    expectEqual(initialLevelBoard(), { NS: Rank.Two, EW: Rank.Two });
+    expectEqual(
+      initialLevelBoard({ [Team.NS]: Rank.Two, [Team.EW]: Rank.Three }),
+      { NS: Rank.Two, EW: Rank.Three },
+    );
+    expectEqual(
+      initialLevelBoard({ [Team.NS]: Rank.Two, [Team.EW]: Rank.NoTrump }, false),
+      { NS: Rank.Two, EW: Rank.Ace },
+    );
+    expectEqual(requiresSpecifiedBanker(initialLevelBoard()), false);
+    expectEqual(
+      requiresSpecifiedBanker({ [Team.NS]: Rank.Two, [Team.EW]: Rank.Three }),
+      true,
+    );
+    expectEqual(requiresSpecifiedBanker(initialLevelBoard(Rank.NoTrump)), true);
+    expectEqual(
+      requiresSpecifiedBanker({ [Team.NS]: Rank.Three, [Team.EW]: Rank.NoTrump }),
+      true,
+    );
   });
 
   it("只有大小王是主牌，A 及以下都不是主牌", () => {

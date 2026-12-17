@@ -3,7 +3,12 @@
 // ============================================================
 
 import { type Seed } from "../../core/deck.ts";
-import { isNoTrumpLevel, levelRanks } from "../../core/rank.ts";
+import {
+  type LevelBoard,
+  isNoTrumpLevel,
+  levelRanks,
+  requiresSpecifiedBanker,
+} from "../../core/rank.ts";
 import {
   ALL_POSITIONS,
   GAME_VARIANT_CHAODIPI,
@@ -13,6 +18,8 @@ import {
   PlayerPosition,
   RANK_NAME,
   Rank,
+  TEAM_NAME_ZH,
+  Team,
   type GameVariant,
   type RuleOptions,
 } from "../../core/types.ts";
@@ -24,14 +31,15 @@ export type BankerMode = "bid" | PlayerPosition;
 interface NewGameDialogProps {
   open: boolean;
   dealSeed: Seed | null;
-  startLevel: Rank;
+  /** 南北 / 东西分别的初始等级 */
+  startLevels: LevelBoard;
   rules: RuleOptions;
   seedMode: SeedMode;
   seedInput: string;
   bankerMode: BankerMode;
   /** 指定种子的格式是否合法（其他模式恒为 true，由 App 计算） */
   seedValid: boolean;
-  onStartLevelChange: (level: Rank) => void;
+  onStartLevelChange: (team: Team, level: Rank) => void;
   onRulesChange: (rules: RuleOptions) => void;
   onSeedModeChange: (mode: SeedMode) => void;
   onSeedInputChange: (text: string) => void;
@@ -48,7 +56,7 @@ function normalizeSeedInput(text: string): string {
 export default function NewGameDialog({
   open,
   dealSeed,
-  startLevel,
+  startLevels,
   rules,
   seedMode,
   seedInput,
@@ -62,12 +70,26 @@ export default function NewGameDialog({
   onConfirm,
   onCancel,
 }: NewGameDialogProps) {
-  const noTrumpLevel = isNoTrumpLevel(startLevel);
+  const ranks = levelRanks(rules.includeNoTrumpLevel);
+  const sameLevels = startLevels[Team.NS] === startLevels[Team.EW];
+  const levelsDiffer = !sameLevels;
+  const hasNoTrumpLevel = isNoTrumpLevel(startLevels[Team.NS])
+    || isNoTrumpLevel(startLevels[Team.EW]);
+  // 双方等级不同或含无主等级时，必须指定庄家（不能抢庄）
+  const mustSpecifyBanker = requiresSpecifiedBanker(startLevels);
+  const forceBankerReason = levelsDiffer
+    ? (hasNoTrumpLevel ? "双方等级不同且含无主等级" : "双方初始等级不同")
+    : hasNoTrumpLevel
+      ? "无主等级"
+      : null;
+  const levelSummary = sameLevels
+    ? `双方从打 ${RANK_NAME[startLevels[Team.NS]]} 重新开始。`
+    : `南北从打 ${RANK_NAME[startLevels[Team.NS]]}、东西从打 ${RANK_NAME[startLevels[Team.EW]]} 重新开始。`;
   return (
     <ConfirmDialog
       open={open}
       title="开始新的一局？"
-      description={`当前这局的进度将全部清空：手牌、分数、等级都会重置，\n双方从打 ${RANK_NAME[startLevel]} 重新开始。`}
+      description={`当前这局的进度将全部清空：手牌、分数、等级都会重置，\n${levelSummary}`}
       width={460}
       confirmLabel="开始新的一局"
       cancelLabel="取消"
@@ -100,19 +122,41 @@ export default function NewGameDialog({
         </label>
 
         <label className="option-row">
-          初始等级
+          南北初始等级
           <select
             className="option-select"
-            value={startLevel}
-            onChange={event => onStartLevelChange(Number(event.target.value) as Rank)}
+            value={startLevels[Team.NS]}
+            onChange={event => onStartLevelChange(
+              Team.NS,
+              Number(event.target.value) as Rank,
+            )}
           >
-            {levelRanks(rules.includeNoTrumpLevel).map(rank => (
+            {ranks.map(rank => (
               <option key={rank} value={rank} className="option-item">
                 {RANK_NAME[rank]}
               </option>
             ))}
           </select>
           <span className="option-hint">默认 2</span>
+        </label>
+
+        <label className="option-row">
+          东西初始等级
+          <select
+            className="option-select"
+            value={startLevels[Team.EW]}
+            onChange={event => onStartLevelChange(
+              Team.EW,
+              Number(event.target.value) as Rank,
+            )}
+          >
+            {ranks.map(rank => (
+              <option key={rank} value={rank} className="option-item">
+                {RANK_NAME[rank]}
+              </option>
+            ))}
+          </select>
+          <span className="option-hint">与南北不同时须指定庄家</span>
         </label>
 
         <label className="option-row">
@@ -246,7 +290,7 @@ export default function NewGameDialog({
         庄家
       </div>
       <div className="rules-dialog__list rules-dialog__list--options">
-        <label className={noTrumpLevel
+        <label className={mustSpecifyBanker
           ? "option-radio option-radio--disabled"
           : "option-radio"}
         >
@@ -254,15 +298,15 @@ export default function NewGameDialog({
             type="radio"
             name="new-game-banker"
             className="option-radio__control"
-            checked={!noTrumpLevel && bankerMode === "bid"}
-            disabled={noTrumpLevel}
+            checked={!mustSpecifyBanker && bankerMode === "bid"}
+            disabled={mustSpecifyBanker}
             onChange={() => onBankerModeChange("bid")}
           />
           <span className="option-radio__text">
             抢庄（庄家由亮主者决定）
-            {noTrumpLevel && (
+            {mustSpecifyBanker && (
               <span className="option-radio__value">
-                （无主等级不能抢庄）
+                （{forceBankerReason}，不能抢庄）
               </span>
             )}
           </span>
@@ -273,7 +317,7 @@ export default function NewGameDialog({
             type="radio"
             name="new-game-banker"
             className="option-radio__control"
-            checked={noTrumpLevel || bankerMode !== "bid"}
+            checked={mustSpecifyBanker || bankerMode !== "bid"}
             onChange={() => onBankerModeChange(
               bankerMode === "bid" ? PlayerPosition.East : bankerMode,
             )}
@@ -287,7 +331,7 @@ export default function NewGameDialog({
           <select
             className="option-select"
             value={bankerMode === "bid" ? PlayerPosition.East : bankerMode}
-            disabled={!noTrumpLevel && bankerMode === "bid"}
+            disabled={!mustSpecifyBanker && bankerMode === "bid"}
             onChange={event => onBankerModeChange(event.target.value as PlayerPosition)}
           >
             {ALL_POSITIONS.map(position => (
@@ -297,8 +341,10 @@ export default function NewGameDialog({
             ))}
           </select>
           <span className="option-hint">
-            {noTrumpLevel
-              ? "无主等级：跳过发牌 / 叫主，直接进入埋底"
+            {mustSpecifyBanker
+              ? levelsDiffer
+                ? "双方等级不同：必须指定庄家（本局打庄家队的级牌）"
+                : "无主等级：必须指定庄家（庄家队为无主时跳过发牌 / 叫主）"
               : bankerMode === "bid"
                 ? "默认：亮主者坐庄"
                 : "叫主只定主花色，不改庄家"}

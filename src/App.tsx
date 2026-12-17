@@ -12,6 +12,7 @@ import {
   GamePhase,
   GAME_VARIANT_CHAODIPI,
   Suit,
+  Team,
   ALL_POSITIONS,
   RANK_NAME,
   DEFAULT_RULE_OPTIONS,
@@ -47,6 +48,7 @@ import {
   initialLapBoard,
   initialLevelBoard,
   isNoTrumpLevel,
+  requiresSpecifiedBanker,
   settleLevel,
 } from "./core/rank.ts";
 import {
@@ -227,10 +229,10 @@ function App() {
   const [rules, setRules] = useState<RuleOptions>(DEFAULT_RULE_OPTIONS);
   /** 「新的一局」对话框中待确认的规则 */
   const [draftRules, setDraftRules] = useState<RuleOptions>(DEFAULT_RULE_OPTIONS);
-  /** 新游戏起始级牌（两队相同，默认为 2） */
-  const [startLevel, setStartLevel] = useState<Rank>(Rank.Two);
+  /** 新游戏起始级牌（南北 / 东西可分别指定，默认都是 2） */
+  const [startLevels, setStartLevels] = useState<LevelBoard>(() => initialLevelBoard());
   /** 「新的一局」对话框中待确认的起始级牌 */
-  const [draftStartLevel, setDraftStartLevel] = useState<Rank>(Rank.Two);
+  const [draftStartLevels, setDraftStartLevels] = useState<LevelBoard>(() => initialLevelBoard());
   /** 「新的一局」对话框中待确认的洗牌种子来源 */
   const [draftSeedMode, setDraftSeedMode] = useState<"random" | "current" | "custom">("random");
   /** 「新的一局」对话框中「指定种子」的输入 */
@@ -479,11 +481,12 @@ function App() {
   }
 
   // ---- 新游戏：等级回到起始级牌（默认 2），周目重新从 1 开始 ----
+  // start 可传单个等级（两队相同）或分别指定两队等级。
   // options.banker 省略 / null → 抢庄（庄家由亮主者决定）；指定则固定庄家（叫主只定主花色）。
-  // 无主等级不能抢庄：未指定庄家时回退到东家。
+  // 双方等级不同或含无主等级时需要指定庄家：未指定时回退到东家。
   // options.seed 省略 → 随机种子。
   function startNewGame(
-    level: Rank = startLevel,
+    start: Rank | LevelBoard = startLevels,
     options?: {
       seed?: Seed;
       banker?: PlayerPosition | null;
@@ -492,16 +495,18 @@ function App() {
   ) {
     const includeNoTrumpLevel = options?.includeNoTrumpLevel
       ?? rules.includeNoTrumpLevel;
-    // 未启用无主等级时不能从无主打起，回退到 A
-    const actualLevel = !includeNoTrumpLevel && level === Rank.NoTrump
-      ? Rank.Ace
-      : level;
-    const bankerOption = isNoTrumpLevel(actualLevel)
+    const board = initialLevelBoard(start, includeNoTrumpLevel);
+    const mustSpecifyBanker = requiresSpecifiedBanker(board);
+    const bankerOption = mustSpecifyBanker
       ? (options?.banker ?? PlayerPosition.East)
       : (options?.banker ?? null);
-    setLevels(initialLevelBoard(actualLevel, includeNoTrumpLevel));
+    // 本局打的级牌 = 庄家队的级牌（未定庄时两队等级相同）
+    const roundLevel = bankerOption !== null
+      ? board[teamOf(bankerOption)]
+      : board[Team.NS];
+    setLevels(board);
     setLaps(initialLapBoard());
-    dealRound(bankerOption, false, bankerOption, options?.seed, actualLevel);
+    dealRound(bankerOption, false, bankerOption, options?.seed, roundLevel);
   }
 
   // ---- 重新发牌：清除报主记录，按种子重新发牌 ----
@@ -550,22 +555,18 @@ function App() {
   function startNewGameFromDialog() {
     setConfirmNewGame(false);
     setRules(draftRules);
-    setStartLevel(draftStartLevel);
+    const board = initialLevelBoard(draftStartLevels, draftRules.includeNoTrumpLevel);
+    setStartLevels(board);
     const seed = draftSeedMode === "custom"
       ? draftNewGameSeed ?? undefined
       : draftSeedMode === "current"
         ? seedRef.current ?? undefined
         : undefined;
-    // 未启用无主等级时不能从无主打起，回退到 A
-    const actualLevel = !draftRules.includeNoTrumpLevel
-      && draftStartLevel === Rank.NoTrump
-      ? Rank.Ace
-      : draftStartLevel;
-    // 无主等级不能抢庄：必须指定庄家
+    // 双方等级不同或含无主等级时必须指定庄家（不能抢庄）
     const banker = draftBankerMode === "bid"
-      ? (isNoTrumpLevel(actualLevel) ? PlayerPosition.East : null)
+      ? (requiresSpecifiedBanker(board) ? PlayerPosition.East : null)
       : draftBankerMode;
-    startNewGame(draftStartLevel, {
+    startNewGame(board, {
       seed,
       banker,
       includeNoTrumpLevel: draftRules.includeNoTrumpLevel,
@@ -1524,12 +1525,15 @@ function App() {
   const menuBar = (
     <MenuBar
       onNewGame={() => {
+        const initialLevels = initialLevelBoard(startLevels, rules.includeNoTrumpLevel);
         setDraftRules(rules);
-        setDraftStartLevel(startLevel);
+        setDraftStartLevels(initialLevels);
         setDraftSeedMode("random");
         setDraftSeedInput(dealSeed ?? "");
-        // 无主等级不能抢庄：必须指定庄家
-        setDraftBankerMode(isNoTrumpLevel(startLevel) ? PlayerPosition.East : "bid");
+        // 双方等级不同或含无主等级时必须指定庄家（不能抢庄）
+        setDraftBankerMode(
+          requiresSpecifiedBanker(initialLevels) ? PlayerPosition.East : "bid",
+        );
         setConfirmNewGame(true);
       }}
       onRedeal={openRedealDialog}
@@ -1576,7 +1580,9 @@ function App() {
         开始游戏
       </button>
       <div className="start-screen__hint">
-        点击开始后由叫主定庄，双方从打 {RANK_NAME[startLevel]} 起打。
+        {startLevels[Team.NS] === startLevels[Team.EW]
+          ? `点击开始后由叫主定庄，双方从打 ${RANK_NAME[startLevels[Team.NS]]} 起打。`
+          : `点击开始后由指定庄家开打：南北从打 ${RANK_NAME[startLevels[Team.NS]]}、东西从打 ${RANK_NAME[startLevels[Team.EW]]} 起打。`}
       </div>
       <div className="start-screen__hint start-screen__hint--dim">
         起始等级可在开始后通过「游戏 → 新的一局」调整。
@@ -1644,7 +1650,7 @@ function App() {
     return buildPlayLog({
       gameId: gameIdRef.current,
       rules,
-      startLevel,
+      startLevel: startLevels[Team.NS],
       record: logRef.current,
     });
   }
@@ -2436,7 +2442,7 @@ function App() {
       {/* 自定义规则（只读）：说明「新的一局」里的可选规则 */}
       <RulesDialog
         open={showRules}
-        startLevel={startLevel}
+        startLevels={startLevels}
         rules={rules}
         onClose={() => setShowRules(false)}
       />
@@ -2467,22 +2473,28 @@ function App() {
       <NewGameDialog
         open={confirmNewGame}
         dealSeed={dealSeed}
-        startLevel={draftStartLevel}
+        startLevels={draftStartLevels}
         rules={draftRules}
         seedMode={draftSeedMode}
         seedInput={draftSeedInput}
         bankerMode={draftBankerMode}
         seedValid={draftNewGameSeedValid}
-        onStartLevelChange={level => {
-          setDraftStartLevel(level);
-          if (isNoTrumpLevel(level)) {
-            setDraftBankerMode(prev => (prev === "bid" ? PlayerPosition.East : prev));
+        onStartLevelChange={(team, level) => {
+          const next = { ...draftStartLevels, [team]: level };
+          setDraftStartLevels(next);
+          if (requiresSpecifiedBanker(next) && draftBankerMode === "bid") {
+            setDraftBankerMode(PlayerPosition.East);
           }
         }}
         onRulesChange={next => {
           setDraftRules(next);
-          if (!next.includeNoTrumpLevel && draftStartLevel === Rank.NoTrump) {
-            setDraftStartLevel(Rank.Ace);
+          const normalized = initialLevelBoard(
+            draftStartLevels,
+            next.includeNoTrumpLevel,
+          );
+          setDraftStartLevels(normalized);
+          if (requiresSpecifiedBanker(normalized) && draftBankerMode === "bid") {
+            setDraftBankerMode(PlayerPosition.East);
           }
         }}
         onSeedModeChange={setDraftSeedMode}

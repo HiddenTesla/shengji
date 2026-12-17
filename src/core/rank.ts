@@ -136,17 +136,38 @@ export class RankManager {
 export type LevelBoard = Record<Team, Rank>
 
 /**
- * 初始级牌：两队都从 `startLevel` 打起（默认 2）。
- * 「新的一局」对话框可选起始级牌，两队的级牌始终相同。
+ * 初始级牌：可传入单个等级（两队相同）或分别指定两队等级。
+ * 「新的一局」对话框可分别设置南北 / 东西的起始级牌。
+ * 关闭「无主」等级时不能从无主打起（回退到 A）。
  */
 export function initialLevelBoard(
-  startLevel: Rank = Rank.Two,
+  start: Rank | LevelBoard = Rank.Two,
   includeNoTrump = true,
 ): LevelBoard {
-  let level = LEVEL_INDEX_MAP.has(startLevel) ? startLevel : Rank.Two;
-  // 关闭「无主」等级时不能从无主打起，回退到 A
-  if (!includeNoTrump && level === Rank.NoTrump) level = Rank.Ace;
+  const normalize = (value: Rank): Rank => {
+    const level = LEVEL_INDEX_MAP.has(value) ? value : Rank.Two;
+    if (!includeNoTrump && level === Rank.NoTrump) return Rank.Ace;
+    return level;
+  };
+  if (typeof start === "object") {
+    return {
+      [Team.NS]: normalize(start[Team.NS]),
+      [Team.EW]: normalize(start[Team.EW]),
+    };
+  }
+  const level = normalize(start);
   return { [Team.NS]: level, [Team.EW]: level };
+}
+
+/**
+ * 是否需要指定庄家（不能抢庄）：
+ *   - 南北 / 东西初始等级不同（本局打庄家队的级牌，必须事先明确庄家）；
+ *   - 任一队包含「无主」等级（无主等级局会跳过发牌 / 叫主）。
+ */
+export function requiresSpecifiedBanker(levels: LevelBoard): boolean {
+  return levels[Team.NS] !== levels[Team.EW]
+    || isNoTrumpLevel(levels[Team.NS])
+    || isNoTrumpLevel(levels[Team.EW]);
 }
 
 /** 某队当前的级牌 */
