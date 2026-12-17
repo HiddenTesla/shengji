@@ -238,13 +238,13 @@ export interface HandShape {
   tractorRuns: number[];
 }
 
-interface PairUnit {
+export interface PairUnit {
   slot: number;
   cards: Card[];
 }
 
 /** 把牌拆成「对子单元」（同花色同点数 2 张） */
-function pairUnits(
+export function pairUnits(
   cards: Card[],
   trumpSuit: Suit | null,
   levelRank: Rank,

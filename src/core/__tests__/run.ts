@@ -15,6 +15,7 @@ import './playorder.test.ts';
 import './chaodipi.test.ts';
 import './advantage.test.ts';
 import './notrump.test.ts';
+import './trumpFirst.test.ts';
 import { report } from './harness.ts';
 
 /** 汇总结果（供 scripts/run-tests.mjs 读取） */

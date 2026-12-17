@@ -37,9 +37,9 @@ import {
 } from "./core/bidding.ts";
 import {
   type DeclareStrategyId,
-  DECLARE_STRATEGY_OMNISCIENT,
   DEFAULT_DECLARE_STRATEGY,
   chooseDeclaration,
+  needsFullHands,
 } from "./core/declare/index.ts";
 import { aiChooseBury, countPoints } from "./core/bury.ts";
 import {
@@ -951,7 +951,7 @@ function App() {
     const hs = handsRef.current;
     if (!hs) return;
     if (
-      declareStrategy === DECLARE_STRATEGY_OMNISCIENT
+      needsFullHands(declareStrategy)
       && rules.variant !== GAME_VARIANT_CHAODIPI
       && phase === GamePhase.Dealing
     ) {
@@ -961,7 +961,7 @@ function App() {
     const current = bidState.current;
     // 炒地皮发牌阶段的庄家：已指定庄家时用预设值；抢庄局 = 当前亮主者。
     const biddingBanker = presetBankerRef.current ?? current?.player ?? null;
-    // 全知策略要「预知」整副手牌：发牌阶段 hands 只是已翻开的前缀
+    // 需要全场手牌的策略要「预知」整副手牌：发牌阶段 hands 只是已翻开的前缀
     const fullHands = fullHandsRef.current ?? hs;
     // 同花色补强（自保）始终允许；换门 / 改无主是否允许由规则决定
     let chosen: Declaration | null = null;
