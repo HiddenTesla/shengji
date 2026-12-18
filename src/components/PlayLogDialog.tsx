@@ -197,10 +197,10 @@ export default function PlayLogDialog({
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [winnerMenuOpen]);
 
-  // 每次打开都回到默认视图：对局中 = 图形记录，结算 = JSON 文本
+  // 每次打开都回到默认视图：图形记录（对局中与结算均如此，JSON/JSONC 可手动切换）
   useEffect(() => {
     if (!open) return;
-    setShowJson(mode === 'full');
+    setShowJson(false);
     setCopied(false);
     setPlayerFilter('all');
     setWinnerFilter(new Set());
