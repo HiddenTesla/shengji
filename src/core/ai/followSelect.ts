@@ -243,10 +243,17 @@ export function chooseScoredFollow(
         score -= GIVE_AWAY_DOOR_BOSS_PENALTY;
       }
     }
-    // 用大主去抢一个 0 分的墩 → 降权（与单张跟牌一致）
+    // 用大主去抢一个 0 分的墩 → 降权（与单张跟牌一致）。
+    // 只在「这手牌确实压过当前最大牌」时才罚：被迫跟牌、根本管不住这一墩时，
+    // 不应因为必出的级牌 / 大主被罚（否则会用贴分牌的方式绕过惩罚）。
     if (tablePoints + trickPoints(cards) === 0) {
-      score -= BIG_TRUMP_EMPTY_TRICK_PENALTY
-        * Math.max(0, ...cards.map(card => bigTrumpWeight(card, trumpSuit, levelRank)));
+      const tableBest = bestPlayOf(state.trick.plays, lead, trumpSuit, levelRank);
+      const beatsTableBest = tableBest !== null
+        && beats(cards, tableBest.cards, lead, trumpSuit, levelRank);
+      if (beatsTableBest) {
+        score -= BIG_TRUMP_EMPTY_TRICK_PENALTY
+          * Math.max(0, ...cards.map(card => bigTrumpWeight(card, trumpSuit, levelRank)));
+      }
     }
 
     if (score > bestScore) {
