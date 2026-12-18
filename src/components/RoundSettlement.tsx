@@ -68,6 +68,8 @@ export default function RoundSettlement({
   const total = defendingPoints + bankerPoints;
   const taken = bottom?.taken ?? false;
   const counter = bottom?.counter ?? null;
+  // 未抠底时底牌分已计入 bankerPoints（庄家逃分），这里用于提示
+  const escapedBottomPoints = bottom && !taken ? bottom.bottomCardPoints : 0;
   // 升级后的级牌（用于展示「下一局」会打几）
   const nextBoard: LevelBoard = levelSettlement
     ? { ...levels, [levelSettlement.upgradingTeam]: levelSettlement.toLevel }
@@ -130,6 +132,9 @@ export default function RoundSettlement({
           <b className="settlement__value settlement__value--gold">
             {bankerPoints}
           </b>
+          {escapedBottomPoints > 0 && (
+            <span className="settlement__note">（含底牌 {escapedBottomPoints} 分）</span>
+          )}
         </span>
         <span className="settlement__spacer" />
         <span className="settlement__total">
@@ -172,7 +177,7 @@ export default function RoundSettlement({
           </span>
         ) : (
           <span className="settlement__pill settlement__pill--missed">
-            ✗ 闲家未抠底 · 底分不计（×0 倍）
+            ✗ 闲家未抠底 · 底分 +{bottom?.bottomCardPoints ?? 0} 计入庄家逃分
           </span>
         )}
       </div>

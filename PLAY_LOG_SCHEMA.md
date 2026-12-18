@@ -236,7 +236,7 @@ PlayRecord
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `defendingPoints` | integer | 闲家得分（已含抠底加成） |
-| `bankerPoints` | integer | 庄家逃分 |
+| `bankerPoints` | integer | 庄家逃分（未抠底时含底牌分） |
 | `levelChange` | `{upgradingTeam, side, steps, switchBanker}` | 升级判定 |
 | `fromLevel` | rank | 升级前级牌 |
 | `toLevel` | rank | 升级后级牌 |
@@ -423,7 +423,7 @@ function replayRound(round: RoundRecord, trumpSuit: Suit | null, levelRank: Rank
 | 6 | 跟出必须同门 / 或该门不足（规则可由 `validatePlay` 重跑验证） |
 | 7 | `trick.points === Σ pointValue(本墩所有出牌)`；`winner` 是四家之一 |
 | 8 | `Σ trick.points + buried.points === 200`（5/10/K 总分为 200） |
-| 9 | `result.defendingPoints + result.bankerPoints === Σ trick.points + bottom.points` |
+| 9 | `result.defendingPoints + result.bankerPoints === Σ trick.points + bottom.points + (bottom.taken ? 0 : bottom.cardPoints)` |
 | 10 | 抠底后总分可 **超过** 200（`defendingPoints` 含 bonus），这是正常现象 |
 | 11 | 回放得到的 `winner` / `points` / `scoreAfter` / `result` 与记录一致 |
 | 12 | `trump.atDealt ∈ 0..100`；当前发牌方式下是 4 的倍数；叫主阶段与翻底定主均为 100 |
