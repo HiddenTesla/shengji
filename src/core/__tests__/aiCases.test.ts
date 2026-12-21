@@ -12,6 +12,7 @@ import fixture001 from "./fixtures/ai/001-overruff-joker-pair.jsonc";
 import fixture002 from "./fixtures/ai/002-keep-level-cards.jsonc";
 import fixture003 from "./fixtures/ai/003-top-pair-bait.jsonc";
 import fixture004 from "./fixtures/ai/004-ace-pair-bait.jsonc";
+import fixture005 from "./fixtures/ai/005-forced-follow-no-big-trump.jsonc";
 import { aiChoosePlay } from "../ai.ts";
 import { parseGameState } from "../state.ts";
 import { RANK_NAME, teamOf } from "../types.ts";
@@ -29,6 +30,8 @@ const CASES: FixtureCase[] = [
   { name: "002-keep-level-cards", text: fixture002, expect: ["D9", "DJ", "D10", "DQ", "DA", "S4"] },
   { name: "003-top-pair-bait", text: fixture003, expect: ["D10", "D10"] },
   { name: "004-ace-pair-bait", text: fixture004, expect: ["H8", "H8"] },
+  // 被迫跟主牌拖拉机且无法大出：不能为了绕开「大主抢 0 分墩」惩罚而贴出主级牌 + ♦K
+  { name: "005-forced-follow-no-big-trump", text: fixture005, expect: ["D4", "D6", "S3", "S3"] },
 ];
 
 describe("AI 回归局面（fixtures/ai）", () => {

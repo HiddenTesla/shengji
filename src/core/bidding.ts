@@ -352,6 +352,7 @@ export function declarationScore(
  * 无人报主时，按底牌确定主牌
  *
  * 规则（依底牌顺序）：
+ *   0. 「无主」等级：没有级牌也没有主花色，恒为无主（只有大小王为主牌）
  *   1. 遇到级牌 → 其花色为主
  *   2. 遇到王   → 无主（NO_TRUMP）
  *   3. 底牌中既无级牌也无王 → 取点数最大那张（同点取第一张）的花色
@@ -362,6 +363,8 @@ export function determineTrumpFromBottom(
   bottom: Card[],
   levelRank: Rank,
 ): Suit | null {
+  // 无主等级：恒定无主，不设主花色
+  if (levelRank === Rank.NoTrump) return null;
   for (const card of bottom) {
     if (card.rank === levelRank) return card.suit;
     if (card.suit === Suit.Joker) return null;

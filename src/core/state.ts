@@ -116,6 +116,9 @@ function positionName(position: PlayerPosition): string {
 
 function rankValue(value: unknown, path: string): Rank {
   const text = typeof value === 'string' ? value : String(value);
+  const trimmed = text.trim();
+  // 「无主」等级（位于 A 之上）：兼容中文与 ASCII 写法
+  if (trimmed === '无主' || trimmed.toLowerCase() === 'none') return Rank.NoTrump;
   const ranks: Record<string, Rank> = {
     '2': Rank.Two,
     '3': Rank.Three,
@@ -378,6 +381,9 @@ export function parseGameState(text: string): ParsedGameState {
   const banker = positionValue(root.banker, 'banker');
   const trumpSuit = suitValue(root.trumpSuit);
   const levelRank = levels[teamOf(banker)];
+  if (levelRank === Rank.NoTrump && trumpSuit !== null) {
+    throw new Error('无主等级下没有主花色（trumpSuit 必须为 none）');
+  }
   // 可选段：老格式没有这些字段 → null（仍可导入，只是没有记录 / 不能悔牌）
   const playHistory = parsePlayHistory(root.playHistory)?.map(trick => ({
     ...trick,
@@ -580,6 +586,11 @@ export interface ExportStateInput {
  *
  * 导入端 `parseGameState` 同时兼容这种格式和旧的中文键格式。
  */
+/** 导出用的等级文本：无主等级导出为 ASCII 的 none，其余用牌面名 */
+function exportLevelName(level: Rank): string {
+  return level === Rank.NoTrump ? 'none' : RANK_NAME[level];
+}
+
 export function buildStateSnapshot(
   input: ExportStateInput,
 ): Record<string, unknown> {
@@ -591,8 +602,8 @@ export function buildStateSnapshot(
     schemaVersion: 1,
     phase: input.phase,
     levels: {
-      NS: RANK_NAME[input.levels[Team.NS]],
-      EW: RANK_NAME[input.levels[Team.EW]],
+      NS: exportLevelName(input.levels[Team.NS]),
+      EW: exportLevelName(input.levels[Team.EW]),
     },
     laps: {
       NS: input.laps[Team.NS],

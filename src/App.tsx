@@ -12,6 +12,7 @@ import {
   GamePhase,
   GAME_VARIANT_CHAODIPI,
   Suit,
+  Team,
   ALL_POSITIONS,
   RANK_NAME,
   DEFAULT_RULE_OPTIONS,
@@ -36,9 +37,9 @@ import {
 } from "./core/bidding.ts";
 import {
   type DeclareStrategyId,
-  DECLARE_STRATEGY_OMNISCIENT,
   DEFAULT_DECLARE_STRATEGY,
   chooseDeclaration,
+  needsFullHands,
 } from "./core/declare/index.ts";
 import { aiChooseBury, countPoints } from "./core/bury.ts";
 import {
@@ -46,6 +47,8 @@ import {
   type LevelBoard,
   initialLapBoard,
   initialLevelBoard,
+  isNoTrumpLevel,
+  requiresSpecifiedBanker,
   settleLevel,
 } from "./core/rank.ts";
 import {
@@ -226,10 +229,10 @@ function App() {
   const [rules, setRules] = useState<RuleOptions>(DEFAULT_RULE_OPTIONS);
   /** 「新的一局」对话框中待确认的规则 */
   const [draftRules, setDraftRules] = useState<RuleOptions>(DEFAULT_RULE_OPTIONS);
-  /** 新游戏起始级牌（两队相同，默认为 2） */
-  const [startLevel, setStartLevel] = useState<Rank>(Rank.Two);
+  /** 新游戏起始级牌（南北 / 东西可分别指定，默认都是 2） */
+  const [startLevels, setStartLevels] = useState<LevelBoard>(() => initialLevelBoard());
   /** 「新的一局」对话框中待确认的起始级牌 */
-  const [draftStartLevel, setDraftStartLevel] = useState<Rank>(Rank.Two);
+  const [draftStartLevels, setDraftStartLevels] = useState<LevelBoard>(() => initialLevelBoard());
   /** 「新的一局」对话框中待确认的洗牌种子来源 */
   const [draftSeedMode, setDraftSeedMode] = useState<"random" | "current" | "custom">("random");
   /** 「新的一局」对话框中「指定种子」的输入 */
@@ -239,7 +242,7 @@ function App() {
 
   /** 两队各自的级牌（标准双升：本局打庄家队的级牌） */
   const [levels, setLevels] = useState<LevelBoard>(() => initialLevelBoard());
-  /** 两队各自的周目数（升过 A 后 +1，从 1 开始） */
+  /** 两队各自的周目数（升过无主后 +1，从 1 开始） */
   const [laps, setLaps] = useState<LapBoard>(() => initialLapBoard());
 
   // 本局打的级牌 = **庄家队**的级牌（首局未定庄时按南家队；两队都从 2 打起）
@@ -368,8 +371,17 @@ function App() {
     levelOverride?: Rank,
   ) {
     importedStateRef.current = null;
-    presetBankerRef.current = presetBanker;
-    initialBankerRef.current = initialBanker;
+    // 本局级牌：以「新的一局」传入的 levelOverride 为准（levels 状态此时可能还是旧值）
+    const roundLevel = levelOverride
+      ?? levels[teamOf(initialBanker ?? PlayerPosition.South)];
+    // 无主等级没有级牌、没有主花色：跳过发牌 / 叫主 / 翻底，直接进入埋底；
+    // 且不能抢庄，必须有指定庄家（缺省回退到东家）。
+    const noTrumpRound = isNoTrumpLevel(roundLevel);
+    const resolvedBanker = noTrumpRound
+      ? (initialBanker ?? presetBanker ?? PlayerPosition.East)
+      : initialBanker;
+    presetBankerRef.current = noTrumpRound ? resolvedBanker : presetBanker;
+    initialBankerRef.current = resolvedBanker;
     // 发牌 = 正式开局（从开始界面进入对局、「下一局」、重新发牌都走这里）
     setStarted(true);
 
@@ -404,7 +416,7 @@ function App() {
     cardIdMapRef.current = buildCardIdMap(nextHands, nextBottom);
     gameIdRef.current = `G-${Math.random().toString(36).slice(2, 10)}`;
     logRef.current = createRoundRecord({
-      level: levelOverride ?? levels[teamOf(initialBanker ?? PlayerPosition.South)],
+      level: roundLevel,
       playerModes: { ...playerModes },
       deal: {
         mode: keepDeal ? "sameDeal" : "shuffle",
@@ -424,7 +436,7 @@ function App() {
     setDeclareToast(null);
     setSelectedIndices(new Set());
     setTrumpSuit(null);
-    setBanker(initialBanker);
+    setBanker(resolvedBanker);
     setBottomTrump(false);
     setBidSeconds(BID_WINDOW_SECONDS);
     setFlipping(false);
@@ -440,20 +452,61 @@ function App() {
     setHistory([]);
     setAutoPaused(false);
     setBidState(createBidState(0));
+
+    if (noTrumpRound) {
+      // 无主等级：直接展示完整手牌并进入埋底（没有级牌可亮，也无主可翻）
+      const bankerPos = resolvedBanker ?? PlayerPosition.East;
+      setHands({
+        E: [...nextHands.E],
+        S: [...nextHands.S],
+        W: [...nextHands.W],
+        N: [...nextHands.N],
+      });
+      setRevealed(nextHands.S.length);
+      setBottomTrump(true);
+      if (logRef.current) {
+        logRef.current.trump = {
+          suit: null,
+          declaredBy: bankerPos,
+          strength: null,
+          cards: [],
+          decidedBy: "level",
+          atDealt: 100,
+        };
+      }
+      startBurying(bankerPos, { level: roundLevel });
+      return;
+    }
     setPhase(GamePhase.Dealing);
   }
 
   // ---- 新游戏：等级回到起始级牌（默认 2），周目重新从 1 开始 ----
+  // start 可传单个等级（两队相同）或分别指定两队等级。
   // options.banker 省略 / null → 抢庄（庄家由亮主者决定）；指定则固定庄家（叫主只定主花色）。
+  // 双方等级不同或含无主等级时需要指定庄家：未指定时回退到东家。
   // options.seed 省略 → 随机种子。
   function startNewGame(
-    level: Rank = startLevel,
-    options?: { seed?: Seed; banker?: PlayerPosition | null },
+    start: Rank | LevelBoard = startLevels,
+    options?: {
+      seed?: Seed;
+      banker?: PlayerPosition | null;
+      includeNoTrumpLevel?: boolean;
+    },
   ) {
-    const bankerOption = options?.banker ?? null;
-    setLevels(initialLevelBoard(level));
+    const includeNoTrumpLevel = options?.includeNoTrumpLevel
+      ?? rules.includeNoTrumpLevel;
+    const board = initialLevelBoard(start, includeNoTrumpLevel);
+    const mustSpecifyBanker = requiresSpecifiedBanker(board);
+    const bankerOption = mustSpecifyBanker
+      ? (options?.banker ?? PlayerPosition.East)
+      : (options?.banker ?? null);
+    // 本局打的级牌 = 庄家队的级牌（未定庄时两队等级相同）
+    const roundLevel = bankerOption !== null
+      ? board[teamOf(bankerOption)]
+      : board[Team.NS];
+    setLevels(board);
     setLaps(initialLapBoard());
-    dealRound(bankerOption, false, bankerOption, options?.seed, level);
+    dealRound(bankerOption, false, bankerOption, options?.seed, roundLevel);
   }
 
   // ---- 重新发牌：清除报主记录，按种子重新发牌 ----
@@ -502,15 +555,21 @@ function App() {
   function startNewGameFromDialog() {
     setConfirmNewGame(false);
     setRules(draftRules);
-    setStartLevel(draftStartLevel);
+    const board = initialLevelBoard(draftStartLevels, draftRules.includeNoTrumpLevel);
+    setStartLevels(board);
     const seed = draftSeedMode === "custom"
       ? draftNewGameSeed ?? undefined
       : draftSeedMode === "current"
         ? seedRef.current ?? undefined
         : undefined;
-    startNewGame(draftStartLevel, {
+    // 双方等级不同或含无主等级时必须指定庄家（不能抢庄）
+    const banker = draftBankerMode === "bid"
+      ? (requiresSpecifiedBanker(board) ? PlayerPosition.East : null)
+      : draftBankerMode;
+    startNewGame(board, {
       seed,
-      banker: draftBankerMode === "bid" ? null : draftBankerMode,
+      banker,
+      includeNoTrumpLevel: draftRules.includeNoTrumpLevel,
     });
   }
 
@@ -655,6 +714,8 @@ function App() {
       }
     }
     setBidState({ ...prev, current: decl, history: [...prev.history, decl] });
+    // 「无主」等级没有主花色（只有大小王为主牌）
+    const effectiveSuit = isNoTrumpLevel(levelRank) ? null : decl.suit;
     // 报主所用的牌（仅用于写入出牌记录）
     const handNow = handsRef.current?.[decl.player] ?? [];
     const handFull = fullHandsRef.current?.[decl.player] ?? [];
@@ -665,7 +726,7 @@ function App() {
       .filter((card): card is Card => card !== undefined);
     if (logRef.current) {
       logRef.current.trump = {
-        suit: decl.suit,
+        suit: effectiveSuit,
         declaredBy: decl.player,
         strength: decl.strength as 1 | 2 | 3 | 4,
         cards: encodeCards(cardIdMapRef.current, bidCards),
@@ -680,7 +741,7 @@ function App() {
           : seconds,
       );
     }
-    setTrumpSuit(decl.suit);
+    setTrumpSuit(effectiveSuit);
     // 桌面中央的报主泡泡：只做提示，**不打断发牌**
     declareToastSeqRef.current += 1;
     // 自己同花色「单张 → 对子」属于自保，不是反主
@@ -728,13 +789,13 @@ function App() {
   // 常规升级：埋底人 = 庄家；炒地皮反主后：埋底人 = 反主者（庄家不变，传 setBanker=false）。
   function startBurying(
     buryPos: PlayerPosition,
-    options?: { setBanker?: boolean },
+    options?: { setBanker?: boolean; level?: Rank },
   ) {
     if (options?.setBanker !== false) setBanker(buryPos);
     setBurier(buryPos);
     // 庄家确定后，本局级牌取庄家队的等级
     if (logRef.current && options?.setBanker !== false) {
-      logRef.current.level = levels[teamOf(buryPos)];
+      logRef.current.level = options?.level ?? levels[teamOf(buryPos)];
     }
     setSelectedIndices(new Set());
     // 埋底人收走 8 张底牌
@@ -890,7 +951,7 @@ function App() {
     const hs = handsRef.current;
     if (!hs) return;
     if (
-      declareStrategy === DECLARE_STRATEGY_OMNISCIENT
+      needsFullHands(declareStrategy)
       && rules.variant !== GAME_VARIANT_CHAODIPI
       && phase === GamePhase.Dealing
     ) {
@@ -900,7 +961,7 @@ function App() {
     const current = bidState.current;
     // 炒地皮发牌阶段的庄家：已指定庄家时用预设值；抢庄局 = 当前亮主者。
     const biddingBanker = presetBankerRef.current ?? current?.player ?? null;
-    // 全知策略要「预知」整副手牌：发牌阶段 hands 只是已翻开的前缀
+    // 需要全场手牌的策略要「预知」整副手牌：发牌阶段 hands 只是已翻开的前缀
     const fullHands = fullHandsRef.current ?? hs;
     // 同花色补强（自保）始终允许；换门 / 改无主是否允许由规则决定
     let chosen: Declaration | null = null;
@@ -1082,6 +1143,7 @@ function App() {
       state.banker,
       levels,
       rulesRef.current.variant === GAME_VARIANT_CHAODIPI ? CHAODIPI_SCORE_CAP : null,
+      rulesRef.current.includeNoTrumpLevel,
     );
     record.result = {
       defendingPoints: state.defendingPoints,
@@ -1463,11 +1525,15 @@ function App() {
   const menuBar = (
     <MenuBar
       onNewGame={() => {
+        const initialLevels = initialLevelBoard(startLevels, rules.includeNoTrumpLevel);
         setDraftRules(rules);
-        setDraftStartLevel(startLevel);
+        setDraftStartLevels(initialLevels);
         setDraftSeedMode("random");
         setDraftSeedInput(dealSeed ?? "");
-        setDraftBankerMode("bid");
+        // 双方等级不同或含无主等级时必须指定庄家（不能抢庄）
+        setDraftBankerMode(
+          requiresSpecifiedBanker(initialLevels) ? PlayerPosition.East : "bid",
+        );
         setConfirmNewGame(true);
       }}
       onRedeal={openRedealDialog}
@@ -1514,7 +1580,9 @@ function App() {
         开始游戏
       </button>
       <div className="start-screen__hint">
-        点击开始后由叫主定庄，双方从打 {RANK_NAME[startLevel]} 起打。
+        {startLevels[Team.NS] === startLevels[Team.EW]
+          ? `点击开始后由叫主定庄，双方从打 ${RANK_NAME[startLevels[Team.NS]]} 起打。`
+          : `点击开始后由指定庄家开打：南北从打 ${RANK_NAME[startLevels[Team.NS]]}、东西从打 ${RANK_NAME[startLevels[Team.EW]]} 起打。`}
       </div>
       <div className="start-screen__hint start-screen__hint--dim">
         起始等级可在开始后通过「游戏 → 新的一局」调整。
@@ -1535,13 +1603,14 @@ function App() {
   const isPlaying = phase === GamePhase.Playing;
   const isRoundEnd = phase === GamePhase.RoundEnd;
 
-  // 本局等级结算（含周目：升过 A → 周目 +1、级牌从 2 重新开始并累加剩余级数）
+  // 本局等级结算（含周目：升过无主 → 周目 +1、级牌从 2 重新开始并累加剩余级数）
   const levelSettlement = isRoundEnd && playState && banker
     ? settleLevel(
       playState.defendingPoints,
       banker,
       levels,
       rules.variant === GAME_VARIANT_CHAODIPI ? CHAODIPI_SCORE_CAP : null,
+      rules.includeNoTrumpLevel,
     )
     : null;
   /** 等级判定实际使用的闲家分数（炒地皮封顶 ±200；显示仍用实际分数） */
@@ -1566,7 +1635,14 @@ function App() {
         [team]: prev[team] + levelSettlement.lapsGained,
       }));
     }
-    dealRound(levelSettlement.nextBanker);
+    // 下一局庄家必属升级方，因此新级牌就是升级后的 toLevel（显式传入，避免 levels 状态滞后）
+    dealRound(
+      levelSettlement.nextBanker,
+      false,
+      levelSettlement.nextBanker,
+      undefined,
+      levelSettlement.toLevel,
+    );
   }
 
   // ---- 出牌记录：展示 / 导出 ----
@@ -1574,7 +1650,7 @@ function App() {
     return buildPlayLog({
       gameId: gameIdRef.current,
       rules,
-      startLevel,
+      startLevel: startLevels[Team.NS],
       record: logRef.current,
     });
   }
@@ -2366,7 +2442,7 @@ function App() {
       {/* 自定义规则（只读）：说明「新的一局」里的可选规则 */}
       <RulesDialog
         open={showRules}
-        startLevel={startLevel}
+        startLevels={startLevels}
         rules={rules}
         onClose={() => setShowRules(false)}
       />
@@ -2397,14 +2473,30 @@ function App() {
       <NewGameDialog
         open={confirmNewGame}
         dealSeed={dealSeed}
-        startLevel={draftStartLevel}
+        startLevels={draftStartLevels}
         rules={draftRules}
         seedMode={draftSeedMode}
         seedInput={draftSeedInput}
         bankerMode={draftBankerMode}
         seedValid={draftNewGameSeedValid}
-        onStartLevelChange={setDraftStartLevel}
-        onRulesChange={setDraftRules}
+        onStartLevelChange={(team, level) => {
+          const next = { ...draftStartLevels, [team]: level };
+          setDraftStartLevels(next);
+          if (requiresSpecifiedBanker(next) && draftBankerMode === "bid") {
+            setDraftBankerMode(PlayerPosition.East);
+          }
+        }}
+        onRulesChange={next => {
+          setDraftRules(next);
+          const normalized = initialLevelBoard(
+            draftStartLevels,
+            next.includeNoTrumpLevel,
+          );
+          setDraftStartLevels(normalized);
+          if (requiresSpecifiedBanker(normalized) && draftBankerMode === "bid") {
+            setDraftBankerMode(PlayerPosition.East);
+          }
+        }}
         onSeedModeChange={setDraftSeedMode}
         onSeedInputChange={setDraftSeedInput}
         onBankerModeChange={setDraftBankerMode}

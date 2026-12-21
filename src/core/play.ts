@@ -91,7 +91,7 @@ export interface PlayState {
   tricks: Trick[];
   /** 闲家（进攻方）得分（收墩所得；若抠底，末墩结算时已加上「底牌分 × 倍数」） */
   defendingPoints: number;
-  /** 庄家（防守方）逃分 */
+  /** 庄家（防守方）逃分（局末未抠底时，包含底牌分） */
   bankerPoints: number;
   /** 底牌结算（最后一墩收完后才有值；未结束为 null） */
   bottom: BottomSettlement | null;
@@ -410,6 +410,8 @@ export function collectTrick(
   }
   // 反抠底可以扣成负分（无下限）；正分也不在得分上封顶，只影响升级判定
   const defendingPoints = score.defendingPoints + (bottom?.points ?? 0) - counterPoints;
+  // 底牌分未被闲家抓走（未抠底）→ 底牌本身的分计入庄家逃分
+  const escapedBottomPoints = bottom && !bottom.taken ? bottom.bottomCardPoints : 0;
 
   return {
     hands,
@@ -419,7 +421,7 @@ export function collectTrick(
       trick: emptyTrick(winner),
       tricks: [...state.tricks, collected],
       defendingPoints,
-      bankerPoints: score.bankerPoints,
+      bankerPoints: score.bankerPoints + escapedBottomPoints,
       bottom,
     },
     roundOver,

@@ -88,12 +88,12 @@ PlayLog
 ├─ schemaVersion : 1
 ├─ gameId        : "G-20261021-01"
 ├─ appVersion?   : "0.1.0"
-├─ rules         : { allowSelfOverride: boolean }
+├─ rules         : { allowSelfOverride, includeNoTrumpLevel, ... }
 ├─ startLevel    : rank
 └─ rounds[]      : RoundRecord
 
 RoundRecord
-├─ level         : rank                     // 本局级牌（= 庄家队的等级）
+├─ level         : rank                     // 本局级牌（= 庄家队的等级；15 = 无主等级）
 ├─ playerModes   : { E/N/W/S: "manual" | "auto" }   // 本局起始托管状态
 ├─ deal          : DealRecord
 ├─ trump         : TrumpRecord
@@ -142,7 +142,7 @@ PlayRecord
 | `declaredBy` | position | 最终生效声明的玩家；翻底定主时为翻底后的庄家 |
 | `strength` | `1 \| 2 \| 3 \| 4 \| null` | `Single=1 < Pair=2 < 对小王=3 < 对大王=4`；翻底定主为 `null` |
 | `cards` | `cardId[]` | 亮主 / 反主用的牌；翻底定主时为翻出的那张底牌 |
-| `decidedBy` | `"bid" \| "bottomFlip"` | 正常亮主 / 无人亮主后翻底 |
+| `decidedBy` | `"bid" \| "bottomFlip" \| "level"` | 正常亮主 / 无人亮主后翻底 / 无主等级直接定主 |
 | `atDealt` | integer `0..100` | **亮主时已发出的总张数**（见下） |
 
 **`atDealt` 的定义**
@@ -236,7 +236,7 @@ PlayRecord
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `defendingPoints` | integer | 闲家得分（已含抠底加成） |
-| `bankerPoints` | integer | 庄家逃分 |
+| `bankerPoints` | integer | 庄家逃分（未抠底时含底牌分） |
 | `levelChange` | `{upgradingTeam, side, steps, switchBanker}` | 升级判定 |
 | `fromLevel` | rank | 升级前级牌 |
 | `toLevel` | rank | 升级后级牌 |
@@ -423,7 +423,7 @@ function replayRound(round: RoundRecord, trumpSuit: Suit | null, levelRank: Rank
 | 6 | 跟出必须同门 / 或该门不足（规则可由 `validatePlay` 重跑验证） |
 | 7 | `trick.points === Σ pointValue(本墩所有出牌)`；`winner` 是四家之一 |
 | 8 | `Σ trick.points + buried.points === 200`（5/10/K 总分为 200） |
-| 9 | `result.defendingPoints + result.bankerPoints === Σ trick.points + bottom.points` |
+| 9 | `result.defendingPoints + result.bankerPoints === Σ trick.points + bottom.points + (bottom.taken ? 0 : bottom.cardPoints)` |
 | 10 | 抠底后总分可 **超过** 200（`defendingPoints` 含 bonus），这是正常现象 |
 | 11 | 回放得到的 `winner` / `points` / `scoreAfter` / `result` 与记录一致 |
 | 12 | `trump.atDealt ∈ 0..100`；当前发牌方式下是 4 的倍数；叫主阶段与翻底定主均为 100 |
@@ -523,13 +523,16 @@ function replayRound(round: RoundRecord, trumpSuit: Suit | null, levelRank: Rank
     "rules": {
       "type": "object",
       "required": ["allowSelfOverride"],
-      "properties": { "allowSelfOverride": { "type": "boolean" } }
+      "properties": {
+        "allowSelfOverride": { "type": "boolean" },
+        "includeNoTrumpLevel": { "type": "boolean" }
+      }
     },
     "position": { "enum": ["E", "N", "W", "S"] },
     "team": { "enum": ["NS", "EW"] },
     "suit": { "enum": ["S", "H", "C", "D"] },
     "door": { "enum": ["trump", "S", "H", "C", "D"] },
-    "rank": { "enum": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17] },
+    "rank": { "enum": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] },
     "handType": { "enum": ["single", "pair", "tractor", "throw"] },
     "mode": { "enum": ["manual", "auto"] },
     "cardId": {
@@ -596,7 +599,7 @@ function replayRound(round: RoundRecord, trumpSuit: Suit | null, levelRank: Rank
         "declaredBy": { "$ref": "#/$defs/position" },
         "strength": { "type": ["integer", "null"], "enum": [1, 2, 3, 4, null] },
         "cards": { "$ref": "#/$defs/cards" },
-        "decidedBy": { "enum": ["bid", "bottomFlip"] },
+        "decidedBy": { "enum": ["bid", "bottomFlip", "level"] },
         "atDealt": { "type": "integer", "minimum": 0, "maximum": 100 }
       }
     },

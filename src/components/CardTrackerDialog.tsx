@@ -135,6 +135,8 @@ export default function CardTrackerDialog({
   // 按「门」分组：主牌门（王 + 级牌 + 主花色）在前，其余花色在后
   const groups = useMemo<TrackerGroup[]>(() => {
     const result: TrackerGroup[] = [];
+    // 「无主」等级没有级牌，主牌门只有大小王
+    const hasLevelCard = levelRank !== Rank.NoTrump;
     const jokers: TrackerCard[] = [
       { suit: Suit.Joker, rank: Rank.BigJoker },
       { suit: Suit.Joker, rank: Rank.SmallJoker },
@@ -148,24 +150,30 @@ export default function CardTrackerDialog({
         badge: true,
         cards: [
           ...jokers,
-          { suit: trumpSuit, rank: levelRank, showSuit: true },
-          ...SUIT_ROWS
-            .filter(suit => suit !== trumpSuit)
-            .map(suit => ({ suit, rank: levelRank, showSuit: true })),
+          ...(hasLevelCard
+            ? [
+                { suit: trumpSuit, rank: levelRank, showSuit: true },
+                ...SUIT_ROWS
+                  .filter(suit => suit !== trumpSuit)
+                  .map(suit => ({ suit, rank: levelRank, showSuit: true })),
+              ]
+            : []),
           ...RANK_ORDER
             .filter(rank => rank !== levelRank)
             .map(rank => ({ suit: trumpSuit, rank })),
         ],
       });
     } else {
-      // 无主：大小王 + 四门级牌 组成主牌门
+      // 无主：大小王 + 四门级牌 组成主牌门（无主等级时只有大小王）
       result.push({
         key: 'trump',
         label: '主',
         color: SUIT_TEXT_COLOR[Suit.Joker],
         cards: [
           ...jokers,
-          ...SUIT_ROWS.map(suit => ({ suit, rank: levelRank, showSuit: true })),
+          ...(hasLevelCard
+            ? SUIT_ROWS.map(suit => ({ suit, rank: levelRank, showSuit: true }))
+            : []),
         ],
       });
     }
