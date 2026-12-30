@@ -101,15 +101,17 @@ describe('AI 跟单张（第二家）：不靠对家的大主救分数', () => {
   const pick = (hands: Hands) =>
     secondSeatOf(hands, hands[PlayerPosition.East][0]);
 
-  it('对家还有两张主、最省的赢牌也是大主 → 出 ♠9 不送 ♠10', () => {
-    // 主牌领出：对家（南）手里大王 + 主级牌两张主，动哪张都会丢掉一个控制牌。
+  it('对家必然拿下这一墩（两张主都压得住下家）→ 送 ♠10', () => {
+    // 主牌领出：对家（南）手里大王 + 主级牌，两张主都压得住第三家的 ♠A，
+    // 无论下家怎么出这一墩都归对家 —— 新规则（2026-12）：
+    // 对家必然拿下此墩时，加分优先级提高，送 ♠10 而不是留着的 ♠9。
     const hands = handsOf(
       [c(Suit.Spade, R.Four), c(Suit.Club, R.Five), c(Suit.Diamond, R.Five)],
       [c(Suit.Joker, R.BigJoker), c(Suit.Spade, R.Two), c(Suit.Club, R.Seven)],
       [c(Suit.Spade, R.Ace), c(Suit.Spade, R.Three), c(Suit.Club, R.Six), c(Suit.Diamond, R.Six)],
       [c(Suit.Spade, R.Ten), c(Suit.Spade, R.Nine), c(Suit.Club, R.Three), c(Suit.Diamond, R.Four)],
     );
-    expectEqual(pick(hands), ['S9'], '北家跟牌');
+    expectEqual(pick(hands), ['S10'], '北家跟牌');
   });
 
   it('对家仅剩最后一张主且压得下下家 → 照旧送 ♥10', () => {

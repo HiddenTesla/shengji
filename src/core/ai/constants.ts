@@ -218,6 +218,24 @@ export const TOP_TRUMP_PAIR_BAIT_BONUS = 2 * TRUMP_DRAW_VALUE;
 export const TOP_PAIR_BAIT_MAX_POINTS = 20;
 
 /**
+ * 「领出小主对逼对家打掉最强主对」的惩罚（用户 2026-12 规则）。
+ *
+ * 单墩搜索只看本墩：领出一对小主牌时，「有对必对」的跟牌规则会逼对家
+ * 打掉手里唯一的主对；若那是大主对（对大王 / 对小王 / 级牌对），
+ * 本墩靠它收到的分（如对手被挤出的主 K）往往下一墩用一张大王照样能收到，
+ * 但搜索看不到下一墩，把「提前兑现的分」误当成净收益
+ * （`.examples/AI-调出对家大对子.jsonc`）。
+ *
+ * 量级与「出了分牌逼对家用大主保墩」（`POINT_FEED_BIG_TRUMP_PENALTY`）
+ * 相当：只在该领出与「更便宜的单张领出」之间翻转取舍；当这一对是唯一的
+ * 赢墩手段时（其它领出都是负分），不会把它打死。
+ */
+export const PARTNER_TOP_PAIR_LEAD_PENALTY = 800;
+
+/** 触发上一条惩罚时，本墩按「对手最省跟牌」估算最多能收到的分 */
+export const PARTNER_TOP_PAIR_MAX_TRICK_POINTS = 20;
+
+/**
  * 「小对子钓出对手一对 A」的领出加成（用户 2026-12 规则，副牌版）。
  *
  * 用一对（还能被对 A 压过的）副牌对子主动送出去，逼掉对手该门唯一控制对子；
@@ -235,3 +253,14 @@ export const ACE_PAIR_BAIT_MAX_LOSS = 15;
  * 不该按 10 分算作我们的损失。
  */
 export const OPPONENT_K_LOSS_VALUE = 5;
+
+/**
+ * 「对家必然赢下本墩」时自己垫出的每一分额外加成（用户 2026-12 规则）。
+ *
+ * 对家必然赢下这一墩（见 `ai/sureWin.ts`）时，自己加的每一分都是白收的，
+ * 要把「加分」的优先级提高：多送 5 分的候选应压过「少送分但牌力更省」的候选。
+ * 搜索里的牌力代价（`cardCost`）会把 K 估得比小牌贵 8~10，刚好抵掉它值 10 分；
+ * 30 分/分 足够压过这个差值与「白送门霸」的降权（100），
+ * 又远小于赢 / 输墩的 `TRICK_WIN_VALUE`（1000）。
+ */
+export const SURE_WIN_FEED_POINT_BONUS = 30;

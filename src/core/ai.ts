@@ -4,13 +4,16 @@
 
 import { analyzeShape, chooseFollow, chooseLead, doorOf, throwFallback, type HandShape, validateFollow } from "./hand.ts";
 import type { Hands, PlayState } from "./play.ts";
+import { trickPoints } from "./scoring.ts";
 import { ALL_POSITIONS, HandType, Rank, Suit, nextPlayer, teamOf, type Card } from "./types.ts";
 import { leadPairUnits } from "./ai/common.ts";
 import { chooseScoredFollow } from "./ai/followSelect.ts";
-import { aceLeadBonus, acePairBaitBonus, acePairLeadPenalty, leadJokerPenalty, safePointLeadBonus, sacrificePairLeadBonus, splitBigPairPenalty, splitKingLeadBonus, topTrumpPairBaitBonus } from "./ai/leadBonuses.ts";
+import { aceLeadBonus, acePairBaitBonus, acePairLeadPenalty, leadJokerPenalty, partnerTopTrumpPairPenalty, safePointLeadBonus, sacrificePairLeadBonus, splitBigPairPenalty, splitKingLeadBonus, topTrumpPairBaitBonus } from "./ai/leadBonuses.ts";
 import { generateThrowLeadCandidates, generateTractorLeadCandidates, scoreMultiLead, scoreRuffBaitLead, scoreWinningMultiLead } from "./ai/leadCandidates.ts";
 import { breakStructurePenalty, bigTrumpEmptyTrickPenalty, giveAwayDoorBossPenalty, pointCardPassPenalty, pointFeedBigTrumpPenalty } from "./ai/followBonuses.ts";
+import { SURE_WIN_FEED_POINT_BONUS } from "./ai/constants.ts";
 import { searchTrick } from "./ai/search.ts";
+import { partnerSureWinAfter, partnerSureWinContext } from "./ai/sureWin.ts";
 import { wholeHandLead } from "./ai/wholeHand.ts";
 /**
  * 选择着法。
@@ -133,6 +136,10 @@ export function aiChoosePlay(
         const holdPenalty = cards.reduce(
           (sum, card) => sum + leadJokerPenalty(card, trumpSuit, levelRank), 0,
         ) + acePairLeadPenalty(cards, lead, hands, player, trumpSuit, levelRank);
+        // 小主对领出会逼对家打掉手里唯一的大主对（对大王 / 对小王 / 级牌对）→ 降权
+        const dragPenalty = partnerTopTrumpPairPenalty(
+          cards, lead, hands, player, trumpSuit, levelRank,
+        );
         // A + 一对大牌 一起甩（副牌 A 的评级加成）；钓主本来就是送牌出去挨毙，不加
         const aceBonus = ruffBaitScore !== null
           ? 0
@@ -154,7 +161,7 @@ export function aiChoosePlay(
           ? ruffBaitScore
           : (scoreWinningMultiLead(cards, lead, hands, player, trumpSuit, levelRank)
             ?? scoreMultiLead(cards, lead, hands, player, trumpSuit, levelRank))
-            - holdPenalty) + aceBonus + pairBaitBonus + topPairBait;
+            - holdPenalty - dragPenalty) + aceBonus + pairBaitBonus + topPairBait;
         if (score > bestScore) {
           bestScore = score;
           bestCards = cards;
@@ -178,9 +185,14 @@ export function aiChoosePlay(
     const rootTeam = teamOf(player);
     let bestCard: Card | null = null;
     let bestScore = -Infinity;
+    // 对家「必然」拿下这一墩（无论其余玩家怎么合法出牌）→ 加分优先级提高
+    const sureWin = partnerSureWinContext(state, hands, player, lead, trumpSuit, levelRank);
 
     for (const card of hand) {
       if (!validateFollow(hand, lead, [card], trumpSuit, levelRank).ok) continue;
+
+      const keepsSureWin = sureWin !== null
+        && partnerSureWinAfter(sureWin, [card], state, lead, trumpSuit, levelRank);
 
       const play = {
         player,
@@ -191,17 +203,17 @@ export function aiChoosePlay(
         ...hands,
         [player]: hand.filter(candidate => candidate.id !== card.id),
       };
-      const strategicBonus = pointCardPassPenalty(
+      const strategicBonus = (keepsSureWin ? 0 : pointCardPassPenalty(
         state, hands, player, trumpSuit, levelRank, card,
-      ) - breakStructurePenalty(card, hands[player], trumpSuit, levelRank)
+      )) - breakStructurePenalty(card, hands[player], trumpSuit, levelRank)
         - bigTrumpEmptyTrickPenalty(state, lead, card, trumpSuit, levelRank)
-        - pointFeedBigTrumpPenalty(
+        - (keepsSureWin ? 0 : pointFeedBigTrumpPenalty(
           state, hands, player, lead, card, trumpSuit, levelRank,
-        )
+        ))
         - giveAwayDoorBossPenalty(
           card, hands[player], hands, player, trumpSuit, levelRank,
         );
-      const score = searchTrick(
+      let score = searchTrick(
         remainingHands,
         nextPlayer(player),
         [...state.trick.plays, play],
@@ -215,6 +227,9 @@ export function aiChoosePlay(
         bestScore,
         Infinity,
       );
+      if (keepsSureWin) {
+        score += trickPoints([card]) * SURE_WIN_FEED_POINT_BONUS;
+      }
       if (score > bestScore) {
         bestScore = score;
         bestCard = card;
