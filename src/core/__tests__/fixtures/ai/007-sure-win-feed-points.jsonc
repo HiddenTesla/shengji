@@ -1,0 +1,223 @@
+// AI regression position 007: East should feed points when East's partner is
+// guaranteed to win the trick no matter how the remaining players legally play.
+//
+// Setup: diamonds are trump, level rank is 3, banker is South (NS).
+// South leads the trump pair D4-D4. East is second to play and holds only
+// single trumps (including D10, D5 and D13=K). North (third) holds
+// pairs of D14 (A), D12 (Q) and D3 (level). West (fourth, East's partner)
+// holds five trumps but only one pair: the small joker pair J16-J16.
+// Because "must play a pair if you have one" applies to the pair lead,
+// West's only legal follow is that joker pair, and it beats every pair North
+// can play (North has only one big joker). So the trick belongs to West
+// regardless of how North and West legally play.
+// Expected: East feeds the maximum points - D10 + D13 (K) = 20 points -
+// instead of low zero-point trumps.
+{
+  "comment": "Symptom: East knew partner West surely wins this trick (forced joker pair, unbeatable) yet played D2 + D6 (0 points). Cause: partnerLikelyWins only fired when the partner had already played and was currently best, and the search utility's cardCost priced K/10 above their face value so feeding points was never a candidate. Fixed: partnerSureWinContext/partnerSureWinAfter check that the partner wins for ALL legal plays of the remaining players; when it holds, feedMaxPointsFollow is added as a candidate and fed points get SURE_WIN_FEED_POINT_BONUS each.",
+  "schemaVersion": 1,
+  "phase": "playing",
+  "levels": {
+    "NS": "3",
+    "EW": "K",
+  },
+  "laps": {
+    "NS": 2,
+    "EW": 1,
+  },
+  "banker": "S",
+  "trumpSuit": "D",
+  "score": {
+    "defendingPoints": 0,
+    "bankerEscapePoints": 145,
+  },
+  "bottomCards": ["H6#1", "H4#1", "C11#1", "C10#1", "C8#1", "C7#0", "C7#1", "C2#1"],
+  "remainingHands": {
+    "E": ["D8#0", "D9#0", "H3#0", "D6#0", "D10#0", "D5#0", "D2#0", "D13#0", "C3#0", "J17#0"],
+    "N": ["H3#1", "J17#1", "D12#0", "D3#0", "D14#0", "D14#1", "D12#1", "D6#1", "S3#0", "D3#1"],
+    "W": ["J16#0", "H14#0", "H11#1", "C10#0", "J16#1", "D7#0", "D11#0", "D8#1", "C13#1", "C3#1"],
+    "S": ["S4#1", "S12#1", "S3#1", "D2#1", "S7#1", "D7#1", "D11#1", "D9#1"],
+  },
+  "currentTrick": {
+    "leader": "S",
+    "played": [
+      {
+        "player": "S",
+        "cards": ["D4#0", "D4#1"],
+      },
+    ],
+    "turn": "E",
+  },
+  "playHistory": [
+    {
+      "leadPlayer": "S",
+      "winner": "S",
+      "points": 10,
+      "scoreAfter": {
+        "defendingPoints": 0,
+        "bankerEscapePoints": 10,
+      },
+      "plays": [
+        {
+          "player": "S",
+          "cards": ["S13#1"],
+        },
+        {
+          "player": "E",
+          "cards": ["S2#0"],
+        },
+        {
+          "player": "N",
+          "cards": ["S2#1"],
+        },
+        {
+          "player": "W",
+          "cards": ["S8#1"],
+        },
+      ],
+    },
+    {
+      "leadPlayer": "S",
+      "winner": "N",
+      "points": 10,
+      "scoreAfter": {
+        "defendingPoints": 0,
+        "bankerEscapePoints": 20,
+      },
+      "plays": [
+        {
+          "player": "S",
+          "cards": ["S10#1"],
+        },
+        {
+          "player": "E",
+          "cards": ["S4#0"],
+        },
+        {
+          "player": "N",
+          "cards": ["S14#0"],
+        },
+        {
+          "player": "W",
+          "cards": ["S9#0"],
+        },
+      ],
+    },
+    {
+      "leadPlayer": "N",
+      "winner": "N",
+      "points": 45,
+      "scoreAfter": {
+        "defendingPoints": 0,
+        "bankerEscapePoints": 65,
+      },
+      "plays": [
+        {
+          "player": "N",
+          "cards": ["C12#0", "C12#1", "C5#0", "C5#1"],
+        },
+        {
+          "player": "W",
+          "cards": ["C11#0", "C8#0", "C6#1", "C4#1"],
+        },
+        {
+          "player": "S",
+          "cards": ["H13#1", "H10#1", "S9#1", "S5#1"],
+        },
+        {
+          "player": "E",
+          "cards": ["C13#0", "C9#0", "C4#0", "C2#0"],
+        },
+      ],
+    },
+    {
+      "leadPlayer": "N",
+      "winner": "S",
+      "points": 5,
+      "scoreAfter": {
+        "defendingPoints": 0,
+        "bankerEscapePoints": 70,
+      },
+      "plays": [
+        {
+          "player": "N",
+          "cards": ["C9#1"],
+        },
+        {
+          "player": "W",
+          "cards": ["C14#1"],
+        },
+        {
+          "player": "S",
+          "cards": ["D5#1"],
+        },
+        {
+          "player": "E",
+          "cards": ["C14#0"],
+        },
+      ],
+    },
+    {
+      "leadPlayer": "S",
+      "winner": "S",
+      "points": 35,
+      "scoreAfter": {
+        "defendingPoints": 0,
+        "bankerEscapePoints": 105,
+      },
+      "plays": [
+        {
+          "player": "S",
+          "cards": ["S14#1", "S11#0", "S11#1"],
+        },
+        {
+          "player": "E",
+          "cards": ["S12#0", "S7#0", "S6#0"],
+        },
+        {
+          "player": "N",
+          "cards": ["H13#0", "S8#0", "S6#1"],
+        },
+        {
+          "player": "W",
+          "cards": ["S13#0", "S10#0", "S5#0"],
+        },
+      ],
+    },
+    {
+      "leadPlayer": "S",
+      "winner": "S",
+      "points": 40,
+      "scoreAfter": {
+        "defendingPoints": 0,
+        "bankerEscapePoints": 145,
+      },
+      "plays": [
+        {
+          "player": "S",
+          "cards": ["H14#1", "H9#0", "H9#1", "H8#0", "H8#1"],
+        },
+        {
+          "player": "E",
+          "cards": ["H10#0", "H7#0", "H5#0", "H5#1", "H4#0"],
+        },
+        {
+          "player": "N",
+          "cards": ["D13#1", "D10#1", "H11#0", "H2#0", "C6#0"],
+        },
+        {
+          "player": "W",
+          "cards": ["H12#0", "H12#1", "H7#1", "H6#0", "H2#1"],
+        },
+      ],
+    },
+  ],
+  "bidHistory": [
+    {
+      "player": "N",
+      "suit": "D",
+      "strength": 1,
+      "cards": ["D3#0"],
+    },
+  ],
+  "cardIdFormat": "suit code + rank#copy, e.g. S5#0",
+}

@@ -7,7 +7,7 @@ import { trickPoints } from "../scoring.ts";
 import { ALL_POSITIONS, HandType, Rank, Suit, isPointCard, pointValue, teamOf, type Card, type PlayerPosition } from "../types.ts";
 import { hasConsecutivePairRun, leadPairUnits, type LeadPairUnit } from "./common.ts";
 import { canRuffWithTrump } from "./ruff.ts";
-import { ACE_DOOMED_BONUS, ACE_LAST_CARD_BONUS, ACE_PAIR_BAIT_BONUS, ACE_PAIR_BAIT_MAX_LOSS, ACE_PAIR_MIN_WORTH_POINTS, ACE_PAIR_NO_POINT_PENALTY, ACE_PAIR_THROW_BONUS, LEAD_BIG_JOKER_PENALTY, LEAD_SMALL_JOKER_PENALTY, LEAD_TRUMP_POINT_MAX_TRICK_POINTS, OPPONENT_K_LOSS_VALUE, PAIR_KEEP_POINT_PAIR_BONUS, PAIR_LURE_KING_BONUS, PAIR_SACRIFICE_MAX_BONUS, PAIR_SACRIFICE_POINT_PENALTY, PAIR_WEAK_OPPONENT_BONUS, SAFE_POINT_LEAD_BONUS, SIDE_SUITS, SPLIT_BIG_PAIR_PENALTY, SPLIT_KING_BONUS, TOP_PAIR_BAIT_MAX_POINTS, TOP_TRUMP_PAIR_BAIT_BONUS } from "./constants.ts";
+import { ACE_DOOMED_BONUS, ACE_LAST_CARD_BONUS, ACE_PAIR_BAIT_BONUS, ACE_PAIR_BAIT_MAX_LOSS, ACE_PAIR_MIN_WORTH_POINTS, ACE_PAIR_NO_POINT_PENALTY, ACE_PAIR_THROW_BONUS, LEAD_BIG_JOKER_PENALTY, LEAD_SMALL_JOKER_PENALTY, LEAD_TRUMP_POINT_MAX_TRICK_POINTS, OPPONENT_K_LOSS_VALUE, PAIR_KEEP_POINT_PAIR_BONUS, PAIR_LURE_KING_BONUS, PAIR_SACRIFICE_MAX_BONUS, PAIR_SACRIFICE_POINT_PENALTY, PAIR_WEAK_OPPONENT_BONUS, PARTNER_TOP_PAIR_LEAD_PENALTY, PARTNER_TOP_PAIR_MAX_TRICK_POINTS, SAFE_POINT_LEAD_BONUS, SIDE_SUITS, SPLIT_BIG_PAIR_PENALTY, SPLIT_KING_BONUS, TOP_PAIR_BAIT_MAX_POINTS, TOP_TRUMP_PAIR_BAIT_BONUS } from "./constants.ts";
 export function safePointLeadBonus(
   card: Card,
   hands: Hands,
@@ -308,6 +308,61 @@ export function topTrumpPairBaitBonus(
   }
 
   return forced ? TOP_TRUMP_PAIR_BAIT_BONUS : 0;
+}
+
+/**
+ * 「领出小主对逼对家打掉最强主对」的惩罚（用户 2026-12 规则）。
+ *
+ * 触发条件（全部满足）：
+ *   1. 领出的是一对主牌；
+ *   2. 对家手里只有一对主牌（最便宜的主对就是最强主对），
+ *      「有对必对」的跟牌规则会逼他打掉这一对；
+ *   3. 那对是「大主对」：对大王 / 对小王 / 级牌对；
+ *   4. 本墩按「对手最省跟牌」估算能收到的分
+ *      ≤ `PARTNER_TOP_PAIR_MAX_TRICK_POINTS`（分值高是真在收分，值得打掉）。
+ *
+ * 例（`.examples/AI-调出对家大对子.jsonc`）：西家领出对♣9，逼对家打掉
+ * 对大王，只为本墩挤出北家的主 K（10 分）——这 10 分下一墩用一张大王
+ * 照样能收到，但单墩搜索看不到，把「提前兑现的分」误当成了净收益。
+ */
+export function partnerTopTrumpPairPenalty(
+  cards: Card[],
+  lead: HandShape,
+  hands: Hands,
+  player: PlayerPosition,
+  trumpSuit: Suit | null,
+  levelRank: Rank,
+): number {
+  if (lead.door !== "trump") return 0;
+  if (lead.type !== HandType.Pair || cards.length !== 2) return 0;
+
+  const partner = ALL_POSITIONS.find(
+    pos => pos !== player && teamOf(pos) === teamOf(player),
+  );
+  if (!partner) return 0;
+  const pairUnits = leadPairUnits(
+    hands[partner].filter(c => doorOf(c, trumpSuit, levelRank) === "trump"),
+    trumpSuit, levelRank,
+  ).sort((a, b) => a.slot - b.slot);
+  const topPair = pairUnits[pairUnits.length - 1];
+  // 对家没有主对、或还有更便宜的主对可跟 → 不会被逼打掉大对
+  if (!topPair || pairUnits[0] !== topPair) return 0;
+  const rank = topPair.cards[0].rank;
+  if (rank !== Rank.SmallJoker && rank !== Rank.BigJoker && rank !== levelRank) {
+    return 0;
+  }
+
+  // 估算本墩能收到的分：对家被迫跟出那对主牌，对手按最省跟牌
+  let points = trickPoints(cards) + trickPoints(topPair.cards);
+  for (const pos of ALL_POSITIONS) {
+    if (pos === player || pos === partner) continue;
+    const follow = chooseFollow(hands[pos], lead, trumpSuit, levelRank);
+    if (follow.length !== lead.count) return 0;
+    points += trickPoints(follow);
+  }
+  return points <= PARTNER_TOP_PAIR_MAX_TRICK_POINTS
+    ? PARTNER_TOP_PAIR_LEAD_PENALTY
+    : 0;
 }
 
 /**

@@ -7,11 +7,12 @@ import { trickPoints } from "../scoring.ts";
 import { beats } from "../trick.ts";
 import { Rank, Suit, nextPlayer, teamOf, type Card, type PlayerPosition } from "../types.ts";
 import { bestPlayOf, bigTrumpWeight, leadPairUnits, type LeadPairUnit, unitRunLengths } from "./common.ts";
-import { BIG_TRUMP_EMPTY_TRICK_PENALTY, GIVE_AWAY_DOOR_BOSS_PENALTY, RUFF_SELECTION_MAX_UNITS } from "./constants.ts";
+import { BIG_TRUMP_EMPTY_TRICK_PENALTY, GIVE_AWAY_DOOR_BOSS_PENALTY, RUFF_SELECTION_MAX_UNITS, SURE_WIN_FEED_POINT_BONUS } from "./constants.ts";
 import { keepDoorBossInFollow, makeFeedPointsOrder, partnerLikelyWins, worthKeepingAsBoss } from "./followBonuses.ts";
 import { followOptionsFor } from "./followOptions.ts";
 import { overRuffFillCost } from "./ruff.ts";
 import { searchMultiTrick } from "./search.ts";
+import { feedMaxPointsFollow, partnerSureWinAfter, partnerSureWinContext } from "./sureWin.ts";
 
 /** 盖毙候选最多给几个（只保留成本最低的若干个，交给评分决定） */
 const MAX_CHEAP_RUFF_CANDIDATES = 3;
@@ -211,6 +212,17 @@ export function chooseScoredFollow(
     if (feedPair) candidates.push(feedPair);
   }
 
+  // 对家**必然**拿下这一墩（无论其余玩家怎么合法出牌）→ 补上「分最多的跟牌」候选
+  // （只有这一手仍保持「必然」时才加；否则会打乱原本的取舍，例如把门霸白送出去）
+  const sureWin = partnerSureWinContext(state, hands, player, lead, trumpSuit, levelRank);
+  if (sureWin) {
+    const feedMax = feedMaxPointsFollow(hand, lead, trumpSuit, levelRank);
+    if (feedMax
+      && partnerSureWinAfter(sureWin, feedMax, state, lead, trumpSuit, levelRank)) {
+      candidates.push(feedMax);
+    }
+  }
+
   const rootTeam = teamOf(player);
   const tablePoints = trickPoints(state.trick.plays.flatMap(play => play.cards));
   const seen = new Set<string>();
@@ -254,6 +266,10 @@ export function chooseScoredFollow(
         score -= BIG_TRUMP_EMPTY_TRICK_PENALTY
           * Math.max(0, ...cards.map(card => bigTrumpWeight(card, trumpSuit, levelRank)));
       }
+    }
+    // 对家必然赢下这一墩 → 加分的优先级提高（送出去的每分都是白收）
+    if (sureWin && partnerSureWinAfter(sureWin, cards, state, lead, trumpSuit, levelRank)) {
+      score += trickPoints(cards) * SURE_WIN_FEED_POINT_BONUS;
     }
 
     if (score > bestScore) {
